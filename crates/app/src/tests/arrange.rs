@@ -255,6 +255,7 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
             "recycle_bin",
             "this_pc",
             "shelf",
+            "recent_folders",
             "network",
             "tabs"
         ]
@@ -262,10 +263,22 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
     assert_eq!(cursor(cx).as_deref(), Some("section-this-pc-header"));
     assert!(told(cx, &crate::layout::moved_text(Item::ThisPc, 3, 7)));
     assert!(bounds(cx, "this-pc-header").top() < bounds(cx, "shelf-row").top());
-    // Back down: the built-in order again, nothing stored.
+    // Back down: right under the Shelf, so above Recent folders, hidden as built.
     cx.simulate_keystrokes("alt-shift-down");
     settle(cx);
-    assert!(current(cx).sidebar_order.is_empty());
+    assert_eq!(
+        current(cx).sidebar_order,
+        [
+            "home",
+            "favorites",
+            "recycle_bin",
+            "shelf",
+            "this_pc",
+            "recent_folders",
+            "network",
+            "tabs"
+        ]
+    );
 
     // The tabs move up past Network, which goes below them.
     assert!(!drawn(cx, "sidebar-places-below"));
@@ -282,6 +295,7 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
             "recycle_bin",
             "shelf",
             "this_pc",
+            "recent_folders",
             "tabs",
             "network"
         ]

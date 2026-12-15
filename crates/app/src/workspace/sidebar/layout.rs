@@ -246,7 +246,8 @@ impl Sidebar {
         places: &[crate::shell::Place],
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let store = SettingsStore::global(cx).read(cx);
+        let settings = &store.settings;
         let this_pc_collapsed = settings.is_collapsed(SidebarSection::ThisPc);
         let this_pc_hidden = settings.is_hidden(SidebarSection::ThisPc);
         let network_collapsed = settings.is_collapsed(SidebarSection::Network);
@@ -255,9 +256,12 @@ impl Sidebar {
         let recycle_hidden = settings.is_hidden(SidebarSection::RecycleBin);
         let favorites_hidden = settings.is_hidden(SidebarSection::Favorites);
         // Whether the favorites draw a list of folder rows (not just tiles, or a heading folded).
-        let favorites_listed = !favorites_hidden
-            && !settings.is_collapsed(SidebarSection::Favorites)
-            && !settings.pinned.is_empty();
+        let favorites_listed = !self.listed_pins(settings).is_empty();
+        let recent = (!settings.is_hidden(SidebarSection::RecentFolders))
+            .then(|| settings.sidebar_recent_folders(&store.state.get().recent, places));
+        let recent_collapsed = settings.is_collapsed(SidebarSection::RecentFolders);
+        // The current folder's recent row is highlighted while no tree draws its row.
+        let recent_here = current.filter(|c| !self.tree_draws(c, places, cx));
         // While the layout editor is open, a hidden section keeps its place, faded.
         let editing = crate::layout::marks::on();
         let mut items: Vec<AnyElement> = Vec::new();
@@ -329,6 +333,19 @@ impl Sidebar {
                         items.extend(self.render_shelf(indented, cx));
                     }
                 }
+                Item::RecentFolders => match &recent {
+                    Some(folders) => {
+                        self.render_recent(
+                            folders,
+                            recent_here,
+                            (recent_collapsed, rule),
+                            &mut items,
+                            cx,
+                        );
+                    }
+                    None if editing => items.push(hidden_section_row(Item::RecentFolders)),
+                    None => {}
+                },
                 Item::ThisPc => {
                     // Hidden (#323): no row of the current folder to scroll to.
                     if this_pc_hidden {

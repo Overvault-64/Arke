@@ -137,6 +137,9 @@ impl Workspace {
             SidebarAction::RemoveRecent(path) => {
                 self.remove_recent_on_home(&path, cx);
             }
+            SidebarAction::ForgetRecentFolder(path) => {
+                crate::session_state::forget_recent_folder(&path, cx);
+            }
             // As the file list's menu writes it: in the style set in Settings › Context menu.
             SidebarAction::CopyPath(path) => {
                 self.active_view().read(cx).copy_paths(&[(path, true)], cx);

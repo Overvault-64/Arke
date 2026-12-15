@@ -1133,6 +1133,26 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["home", "hide", "shares"])
     .holds(home_part!(HomePart::Network)),
     Row::new(
+        (P::SidebarHome, G::Sidebar, 44),
+        "sidebar-recent",
+        "settings.sidebar_recent",
+        tabs_sidebar::sidebar_recent,
+    )
+    .words(&["recent", "history"])
+    .holds(on_off!(sidebar_recent)),
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 46),
+        "sidebar-recent-count",
+        "settings.sidebar_recent_count",
+        tabs_sidebar::sidebar_recent_count,
+    )
+    .when(|p| p.s.sidebar_recent)
+    .words(&["recent", "history"])
+    .holds(plain!(sidebar_recent_count, |s| label_of(
+        &tabs_sidebar::sidebar_recent_count_options(),
+        &s.sidebar_recent_count
+    ))),
+    Row::new(
         (P::SidebarHome, G::Sidebar, 50),
         "home-recent-files",
         "home.recent",

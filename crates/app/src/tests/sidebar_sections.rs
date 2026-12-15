@@ -628,8 +628,9 @@ fn hide_label(name: &str) -> String {
     t!("layout.hide_item", name = t!(name)).into_owned()
 }
 
-/// A section heading's menu, as drawn, with nothing hidden: Hide (`hide`), Move up and Move down
-/// where it can go (R-2), a line, then the rest of the menu of the sidebar's empty space (#465).
+/// A section heading's menu, as drawn, with the sections as built: Hide (`hide`), Move up and Move
+/// down where it can go (R-2), a line, then the rest of the menu of the sidebar's empty space
+/// (#465), whose "Show hidden items ›" lists Recent folders, hidden as built.
 fn heading_menu(hide: &str, up: bool, down: bool) -> Vec<String> {
     let mut rows = vec![hide.to_owned()];
     if up {
@@ -638,6 +639,8 @@ fn heading_menu(hide: &str, up: bool, down: bool) -> Vec<String> {
     if down {
         rows.push(format!("{} [Shift+Alt+↓]", t!("layout.move_down")));
     }
+    rows.push("-".to_owned());
+    rows.push(t!("layout.show_hidden").into_owned());
     rows.push("-".to_owned());
     rows.push(t!("sidebar.follow_folder").into_owned());
     rows
@@ -676,6 +679,7 @@ fn sections_hide_from_their_heading_and_come_back(cx: &mut TestAppContext) {
     refresh(cx);
     let this_pc = t!("sidebar.this_pc").into_owned();
     let favorites = t!("sidebar.favorites").into_owned();
+    let recent = t!("sidebar.recent_folders").into_owned();
     let show = t!("layout.show_hidden").into_owned();
 
     let at = bounds(cx, "this-pc-header").center();
@@ -722,8 +726,8 @@ fn sections_hide_from_their_heading_and_come_back(cx: &mut TestAppContext) {
     pick(&ws, cx, &show);
     assert_eq!(
         menu(&ws, cx),
-        Some(vec![favorites.clone(), this_pc.clone()]),
-        "in a submenu, in their order"
+        Some(vec![favorites.clone(), recent, this_pc.clone()]),
+        "in a submenu, in their order, Recent folders as built"
     );
     pick(&ws, cx, &this_pc);
     assert_eq!(current(cx).hidden_sections, vec![SidebarSection::Favorites]);
@@ -749,6 +753,8 @@ fn show_hidden_items_opens_on_hover(cx: &mut TestAppContext) {
     refresh(cx);
     let show = t!("layout.show_hidden").into_owned();
     let this_pc = t!("sidebar.this_pc").into_owned();
+    // Recent folders is hidden as built.
+    let hidden = vec![t!("sidebar.recent_folders").into_owned(), this_pc.clone()];
 
     let at = bounds(cx, "tab-list-end").center();
     right_click(cx, at);
@@ -763,7 +769,7 @@ fn show_hidden_items_opens_on_hover(cx: &mut TestAppContext) {
         "not before the wait"
     );
     side_menus::hover_row(cx, 0, Duration::from_millis(300));
-    assert_eq!(labels(cx), Some(vec![this_pc.clone()]), "its submenu");
+    assert_eq!(labels(cx), Some(hidden.clone()), "its submenu");
     let first = side_menus::first_level_labels(cx).expect("the menu stays open");
     assert!(first.contains(&show), "{first:?}");
 
@@ -774,7 +780,7 @@ fn show_hidden_items_opens_on_hover(cx: &mut TestAppContext) {
 
     // Esc in the submenu goes back to the menu, then closes it.
     side_menus::hover_row(cx, 0, Duration::from_millis(300));
-    assert_eq!(labels(cx), Some(vec![this_pc.clone()]));
+    assert_eq!(labels(cx), Some(hidden));
     cx.simulate_keystrokes("escape");
     cx.executor().advance_clock(Duration::from_millis(500));
     assert_eq!(labels(cx), Some(first), "back to the menu");

@@ -206,6 +206,40 @@ pub(super) fn home_recent_files(p: &Page<'_>, _: &mut Context<SettingsPanel>) ->
     home_part(HomePart::Recent, "home-recent-files", t!("home.recent"), p)
 }
 
+/// The sidebar's Recent folders section; its menus and the layout editor show and hide it too.
+pub(super) fn sidebar_recent(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::History,
+        t!("settings.sidebar_recent"),
+        None,
+        switch("sidebar-recent", p.s.sidebar_recent, |st| {
+            st.sidebar_recent = !st.sidebar_recent;
+        }),
+    )
+}
+
+/// How many folders the Recent folders section lists.
+pub(super) fn sidebar_recent_count_options() -> Vec<(usize, Cow<'static, str>)> {
+    (1..=crate::settings::SIDEBAR_RECENT_MAX)
+        .map(|n| (n, Cow::Owned(n.to_string())))
+        .collect()
+}
+
+pub(super) fn sidebar_recent_count(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::History,
+        t!("settings.sidebar_recent_count"),
+        None,
+        choice(
+            "sidebar-recent-count",
+            &sidebar_recent_count_options(),
+            p.s.sidebar_recent_count,
+            |st, v| st.sidebar_recent_count = v,
+            p.ui,
+        ),
+    )
+}
+
 /// The Recycle Bin at the end of the favorites; its page's pin button and the sidebar's menus
 /// change it too (#308).
 pub(super) fn recycle_pinned(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {

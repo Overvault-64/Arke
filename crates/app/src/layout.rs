@@ -108,6 +108,8 @@ pub(crate) enum Item {
     /// The Shelf's row and its items, under the Recycle Bin as built; it moves on its own since
     /// 0.13 (#1028).
     Shelf,
+    /// The folders visited last that aren't favorites, under the Shelf as built.
+    RecentFolders,
     ThisPc,
     Network,
     /// The vertical tabs (with the tabs on top, the sidebar has none).
@@ -142,6 +144,7 @@ impl Region {
                 Item::Favorites,
                 Item::RecycleBin,
                 Item::Shelf,
+                Item::RecentFolders,
                 Item::ThisPc,
                 Item::Network,
                 Item::Tabs,
@@ -252,6 +255,7 @@ impl Item {
             Self::Favorites => "favorites",
             Self::RecycleBin => "recycle_bin",
             Self::Shelf => "shelf",
+            Self::RecentFolders => "recent_folders",
             Self::ThisPc => "this_pc",
             Self::Network => "network",
             Self::Tabs => "tabs",
@@ -279,6 +283,7 @@ impl Item {
             | Self::Favorites
             | Self::RecycleBin
             | Self::Shelf
+            | Self::RecentFolders
             | Self::ThisPc
             | Self::Network
             | Self::Tabs => Region::Sidebar,
@@ -326,6 +331,7 @@ impl Item {
             Self::Favorites => t!("sidebar.favorites"),
             Self::RecycleBin => t!("recycle.title"),
             Self::Shelf => t!("shelf.title"),
+            Self::RecentFolders => t!("sidebar.recent_folders"),
             Self::ThisPc => t!("sidebar.this_pc"),
             Self::Network => t!("sidebar.network"),
             Self::Tabs => t!("sidebar.tabs"),
@@ -339,6 +345,7 @@ impl Item {
             Self::Favorites => SidebarSection::Favorites,
             Self::RecycleBin => SidebarSection::RecycleBin,
             Self::Shelf => SidebarSection::Shelf,
+            Self::RecentFolders => SidebarSection::RecentFolders,
             Self::ThisPc => SidebarSection::ThisPc,
             Self::Network => SidebarSection::Network,
             _ => return None,
@@ -352,6 +359,7 @@ impl Item {
             SidebarSection::Favorites => Self::Favorites,
             SidebarSection::RecycleBin => Self::RecycleBin,
             SidebarSection::Shelf => Self::Shelf,
+            SidebarSection::RecentFolders => Self::RecentFolders,
             SidebarSection::ThisPc => Self::ThisPc,
             SidebarSection::Network => Self::Network,
         }
@@ -704,6 +712,7 @@ pub(crate) fn is_builtin(area: Area, s: &Settings) -> bool {
                 && s.hidden_sections.is_empty()
                 && s.hidden_places.is_empty()
                 && s.recycle_pinned
+                && !s.sidebar_recent
         }
     }
 }
@@ -720,6 +729,8 @@ pub(crate) struct Saved {
     sections: Vec<SidebarSection>,
     /// The sidebar's Recycle Bin is shown (`Settings::recycle_pinned`), a section since 0.13.
     recycle: bool,
+    /// The sidebar's Recent folders are shown (`Settings::sidebar_recent`).
+    recent: bool,
     /// The sidebar's places taken off one by one (`Settings::hidden_places`).
     places: Vec<std::path::PathBuf>,
 }
@@ -741,6 +752,7 @@ impl Saved {
                 s.sidebar_order.clone_from(&self.order);
                 s.hidden_sections.clone_from(&self.sections);
                 s.recycle_pinned = self.recycle;
+                s.sidebar_recent = self.recent;
                 s.hidden_places.clone_from(&self.places);
             }
         }
@@ -759,6 +771,7 @@ pub(crate) fn reset(s: &mut Settings, area: Area) -> Saved {
         hidden: Vec::new(),
         sections: Vec::new(),
         recycle: true,
+        recent: false,
         places: Vec::new(),
     }
     .restore(s);
@@ -790,6 +803,7 @@ fn save(s: &Settings, area: Area) -> Saved {
             Vec::new()
         },
         recycle: s.recycle_pinned,
+        recent: s.sidebar_recent,
         places: if area == Area::Sidebar {
             s.hidden_places.clone()
         } else {
@@ -950,6 +964,7 @@ mod tests {
                 "favorites",
                 "recycle_bin",
                 "shelf",
+                "recent_folders",
                 "this_pc",
                 "tabs",
                 "network"
@@ -1179,7 +1194,7 @@ mod tests {
     }
 
     /// Hiding keeps the sidebar's sections in `hidden_sections` (0.11 reads it), the rest in
-    /// their own lists; the tabs stay.
+    /// their own lists; the tabs stay. Recent folders, hidden as built, is listed too.
     #[test]
     fn hidden_items_come_back_from_their_area() {
         let mut s = Settings::default();
@@ -1199,7 +1214,7 @@ mod tests {
         assert_eq!(hidden_items(Area::Nav, &s), [Item::Refresh]);
         assert_eq!(
             hidden_items(Area::Sidebar, &s),
-            [Item::Shelf, Item::Network]
+            [Item::Shelf, Item::RecentFolders, Item::Network]
         );
         let bar = Bar::of(&s);
         assert!(!bar.shows(Item::Cut) && !bar.shows(Item::Refresh));

@@ -1305,8 +1305,8 @@ fn drawn_rows(keys: &[&str]) -> Vec<String> {
 }
 
 /// The folder actions after the favorites' rows, the same for every folder on this PC; the last
-/// is the Windows menu, which a folder of the tree and a favorite have as a drive does. The file
-/// manager row names the system's own (`explorer::open_in_file_manager_label`).
+/// is the Windows menu, which a folder of the tree, a favorite and a recent folder have as a drive
+/// does. The file manager row names the system's own (`explorer::open_in_file_manager_label`).
 const FOLDER_TAIL: [&str; 7] = [
     "-",
     "menu.open_terminal",
@@ -1323,7 +1323,8 @@ const FOLDER_TAIL: [&str; 7] = [
 
 /// A favorite has the same menu wherever it is, in the same order: a tile and a list row differ
 /// only in where "Move" sends it, Home words that row for its own page, a folder that is no
-/// favorite has the same rows without it, and Ctrl+click shows on "Open in new tab".
+/// favorite has the same rows without it, a recent folder adds its own row, and Ctrl+click shows
+/// on "Open in new tab".
 #[gpui::test]
 fn folder_menus_match_wherever_the_folder_is(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
@@ -1394,6 +1395,20 @@ fn folder_menus_match_wherever_the_folder_is(cx: &mut TestAppContext) {
         "menu.delete",
     ]));
     assert_eq!(menu(cx, "sidebar d"), in_tree, "a folder in the tree");
+    click(cx, over_the_content());
+    cx.update(|_, cx| {
+        SettingsStore::global(cx)
+            .read(cx)
+            .state
+            .change(|st| st.recent = vec![p("d")]);
+    });
+    change(cx, |st| st.sidebar_recent = true);
+    refresh(cx);
+    assert_eq!(
+        menu(cx, "recent-row-0"),
+        with(&["sidebar.add_favorite", "-", "sidebar.forget_recent_folder"]),
+        "a recent folder"
+    );
     open_home(cx, false);
     refresh(cx);
     assert_eq!(
