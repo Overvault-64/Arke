@@ -237,6 +237,7 @@ pub(super) fn section_id(section: SidebarSection) -> (&'static str, SharedString
         SidebarSection::Shelf => ("shelf-row", t!("shelf.title")),
         // The Recycle Bin's row, not a heading, as for the Shelf.
         SidebarSection::RecycleBin => ("open-recycle", t!("recycle.title")),
+        SidebarSection::RecentFolders => ("recent-folders-header", t!("sidebar.recent_folders")),
     };
     (id, title.into_owned().into())
 }
@@ -251,6 +252,7 @@ const fn section_icon(section: SidebarSection) -> Icon {
         SidebarSection::Network => Icon::Globe,
         SidebarSection::Shelf => Icon::Shelf,
         SidebarSection::RecycleBin => Icon::Trash,
+        SidebarSection::RecentFolders => Icon::History,
     }
 }
 

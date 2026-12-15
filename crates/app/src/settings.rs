@@ -37,6 +37,8 @@ const SAVE_DELAY: Duration = Duration::from_millis(500);
 pub(crate) const RESTORED_WINDOWS_MAX: usize = 20;
 /// Number of recent folders to remember.
 pub(crate) const RECENT_MAX: usize = 50;
+/// Most folders the sidebar's Recent folders section lists.
+pub(crate) const SIDEBAR_RECENT_MAX: usize = 20;
 /// Max favorite tiles; further pins go to the list below.
 pub(crate) const FAVORITES_MAX: usize = 12;
 
@@ -109,6 +111,9 @@ pub(crate) enum SidebarSection {
     /// The Recycle Bin's row, a section of its own since 0.13 (#1026): hidden while it isn't
     /// pinned (`Settings::recycle_pinned`), never stored in `hidden_sections`.
     RecycleBin,
+    /// The folders visited last that aren't favorites: hidden while `Settings::sidebar_recent`
+    /// is off, never stored in `hidden_sections`.
+    RecentFolders,
 }
 
 /// A part of the Home page that can be hidden on its own (#1551), in the order Home draws them.
@@ -1075,6 +1080,10 @@ pub(crate) struct Settings {
     pub(crate) quick_access_seen: Option<Vec<PathBuf>>,
     /// Recycle Bin row at the end of the pinned list.
     pub(crate) recycle_pinned: bool,
+    /// The sidebar's Recent folders section is shown.
+    pub(crate) sidebar_recent: bool,
+    /// How many folders it lists, 1 to [`SIDEBAR_RECENT_MAX`].
+    pub(crate) sidebar_recent_count: usize,
     pub(crate) tab_layout: TabLayout,
     pub(crate) middle_release: bool,
     pub(crate) title_suffix: bool,
@@ -1513,6 +1522,8 @@ impl Default for Settings {
             favorites: None,
             quick_access_seen: None,
             recycle_pinned: true,
+            sidebar_recent: false,
+            sidebar_recent_count: 5,
             tab_layout: TabLayout::default(),
             middle_release: false,
             title_suffix: true,
@@ -1724,6 +1735,22 @@ impl Settings {
                 .map(SortBy::column),
             folders_own: self.group_folders_own,
         }
+    }
+
+    /// What the sidebar's Recent folders section lists: the latest of the `recent` folders
+    /// (`SessionState::recent`) that aren't favorites, at most `sidebar_recent_count` of them.
+    pub(crate) fn sidebar_recent_folders(
+        &self,
+        recent: &[PathBuf],
+        places: &[crate::shell::Place],
+    ) -> Vec<PathBuf> {
+        let count = self.sidebar_recent_count.clamp(1, SIDEBAR_RECENT_MAX);
+        recent
+            .iter()
+            .filter(|p| !self.is_pinned(p, places))
+            .take(count)
+            .cloned()
+            .collect()
     }
 
     /// A share typed in the path bar: no longer removed, so opening it lists it again. Only
@@ -2966,13 +2993,12 @@ impl Settings {
     /// Whether a sidebar section is hidden (#323). The Recycle Bin is shown while it is pinned
     /// (`recycle_pinned`, which Settings and its page's pin button set too).
     pub(crate) fn is_hidden(&self, section: SidebarSection) -> bool {
-        if section == SidebarSection::RecycleBin {
-            return !self.recycle_pinned;
+        match section {
+            SidebarSection::RecycleBin => !self.recycle_pinned,
+            SidebarSection::RecentFolders => !self.sidebar_recent,
+            SidebarSection::Home => !self.home_on(),
+            _ => self.hidden_sections.contains(&section),
         }
-        if section == SidebarSection::Home {
-            return !self.home_on();
-        }
-        self.hidden_sections.contains(&section)
     }
 
     /// Whether folders other programs open go to Arke now: the choice, while Arke stays in the
@@ -3095,9 +3121,16 @@ impl Settings {
 
     /// Hides a sidebar section, or shows it again.
     pub(crate) fn set_hidden(&mut self, section: SidebarSection, hidden: bool) {
-        if section == SidebarSection::RecycleBin {
-            self.recycle_pinned = !hidden;
-            return;
+        match section {
+            SidebarSection::RecycleBin => {
+                self.recycle_pinned = !hidden;
+                return;
+            }
+            SidebarSection::RecentFolders => {
+                self.sidebar_recent = !hidden;
+                return;
+            }
+            _ => {}
         }
         let at = self.hidden_sections.iter().position(|s| *s == section);
         match (hidden, at) {
@@ -4328,6 +4361,23 @@ mod tests {
         assert!(s.hidden_sections.is_empty(), "kept as its pin");
         s.set_hidden(SidebarSection::RecycleBin, false);
         assert!(s.recycle_pinned);
+    }
+
+    /// The Recent folders section: off as built, and kept as its own setting like the Recycle
+    /// Bin's; shown, it lists the latest folders but the favorites, up to its count.
+    #[test]
+    fn sidebar_recent_skips_favorites_up_to_its_count() {
+        let mut s = Settings::default();
+        assert!(s.is_hidden(SidebarSection::RecentFolders));
+        s.set_hidden(SidebarSection::RecentFolders, false);
+        assert!(s.sidebar_recent && s.hidden_sections.is_empty());
+        let recent = [r"C:\a", r"C:\fav", r"C:\b", r"C:\c"].map(PathBuf::from);
+        s.pinned = vec![PathBuf::from(r"C:\fav")];
+        s.sidebar_recent_count = 2;
+        assert_eq!(
+            s.sidebar_recent_folders(&recent, &[]),
+            [PathBuf::from(r"C:\a"), PathBuf::from(r"C:\b")]
+        );
     }
 
     /// Dragging reorders within an area and moves across areas; onto full tiles a list entry swaps.

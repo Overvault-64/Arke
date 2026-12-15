@@ -228,18 +228,18 @@ fn the_shelf_goes_where_it_is_let_go(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
     edit(cx);
     assert!(drawn(cx, "layout-piece-shelf"), "the Shelf has its handle");
-    hold(cx, "layout-piece-shelf", "layout-piece-this_pc");
+    hold(cx, "layout-piece-shelf", "layout-piece-recent_folders");
     assert!(cx.update(|_, cx| cx.has_active_drag()), "it is picked up");
-    let at = bounds(cx, "layout-piece-this_pc").center();
+    let at = bounds(cx, "layout-piece-recent_folders").center();
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     settle(cx);
     click(cx, "layout-done");
     let order = crate::layout::sections(&current(cx));
     let place = |item: Item| order.iter().position(|i| *i == item);
-    let (shelf, this_pc) = (place(Item::Shelf), place(Item::ThisPc));
+    let (shelf, recent) = (place(Item::Shelf), place(Item::RecentFolders));
     assert!(
-        shelf.zip(this_pc).is_some_and(|(s, p)| s.abs_diff(p) == 1),
-        "it went next to This PC: {order:?}"
+        shelf.zip(recent).is_some_and(|(s, r)| s.abs_diff(r) == 1),
+        "it went next to Recent folders: {order:?}"
     );
     assert_eq!(crate::layout::foot(&current(cx)), [Item::RecycleBin]);
 

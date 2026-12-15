@@ -54,6 +54,7 @@ mod groups;
 mod layout;
 mod menu;
 mod pin_drag;
+mod recent;
 mod sections;
 mod submenu;
 mod tabs;
@@ -254,6 +255,9 @@ pub(super) enum SidebarAction {
     RevealFile(PathBuf),
     /// Takes a recent file off Windows' recent list and off Home at once (#696).
     RemoveRecent(PathBuf),
+    /// Takes a folder off the recent folders (`SessionState::recent`), and so off the sidebar's
+    /// Recent folders.
+    ForgetRecentFolder(PathBuf),
     CopyPath(PathBuf),
     /// Puts the folder itself on the clipboard, to be pasted as a copy of it, beside "Copy path"
     /// (D#774: only the path was offered, and pasting it made a text file).

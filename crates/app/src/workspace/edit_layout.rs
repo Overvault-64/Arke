@@ -99,6 +99,7 @@ pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
         Item::Home => Icon::KfHome,
         Item::Favorites => Icon::Pin,
         Item::Shelf => Icon::Shelf,
+        Item::RecentFolders => Icon::History,
         Item::ThisPc => Icon::Drive,
         Item::Network => Icon::NetDrive,
         Item::Tabs => Icon::TabsSide,
@@ -429,10 +430,7 @@ impl Arrangement {
             foot: layout::foot(s),
             actions: bar(Region::PaneActions),
             tools: bar(Region::PaneTools),
-            hidden: Item::ALL
-                .into_iter()
-                .filter(|i| layout::is_hidden(*i, s))
-                .collect(),
+            hidden: Item::all().filter(|i| layout::is_hidden(*i, s)).collect(),
             places: Vec::new(),
         }
     }
@@ -2755,7 +2753,10 @@ mod tests {
     fn the_keyboard_walks_the_window_in_reading_order() {
         let mut s = Settings::default();
         layout::set_hidden(&mut s, Item::Network, true);
-        let stops = Arrangement::of(&s, Scene::All).stops();
+        let arrangement = Arrangement::of(&s, Scene::All);
+        assert!(arrangement.is_hidden(Item::RecentFolders));
+        let stops = arrangement.stops();
+        assert!(stops.contains(&Stop::Piece(Item::RecentFolders)));
         assert_eq!(stops[0], Stop::Piece(Item::Back));
         assert_eq!(stops[4], Stop::Piece(Item::Home));
         assert!(stops.contains(&Stop::Piece(Item::Shelf)));

@@ -597,11 +597,18 @@ fn sidebar_tree_rows_tell_their_level(cx: &mut TestAppContext) {
 
 /// The tree once the sidebar shows the current folder's row ("w", under the drive).
 fn tree_with_here(cx: &mut VisualTestContext) -> Value {
+    tree_with_here_rows(cx, 1)
+}
+
+/// The tree once the sidebar shows `rows` rows of the current folder ("w").
+fn tree_with_here_rows(cx: &mut VisualTestContext, rows: usize) -> Value {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let t = tree(cx);
-        let here = nodes(&t).any(|n| role(n) == "TreeItem" && label(n) == "w");
-        if here || Instant::now() > deadline {
+        let here = nodes(&t)
+            .filter(|n| role(n) == "TreeItem" && label(n) == "w")
+            .count();
+        if here >= rows || Instant::now() > deadline {
             return t;
         }
         cx.run_until_parked();
@@ -1402,6 +1409,51 @@ fn a_favorite_that_is_the_current_folder_is_the_selected_row(cx: &mut TestAppCon
         .filter(|n| n["aria"]["selected"] == Value::Bool(true))
         .count();
     assert_eq!(selected, 1, "one row of w is the selected one");
+}
+
+/// The current folder keeps its Recent folders row, which is the selected one while no tree of
+/// the sidebar draws the folder; once the tree under This PC opens to it, its row there is.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_current_recent_folder_is_selected_while_no_tree_shows_it(cx: &mut TestAppContext) {
+    let (_ws, cx) = window_following(cx, false);
+    let set = |cx: &mut VisualTestContext, f: fn(&mut crate::settings::Settings)| {
+        cx.update(|_, cx| {
+            crate::settings::SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx));
+        });
+        cx.run_until_parked();
+    };
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .state
+            .change(|st| st.recent = vec![PathBuf::from(r"C:\w")]);
+    });
+    set(cx, |st| st.sidebar_recent = true);
+    let level = |n: &Value| n["aria"]["level"].as_u64();
+    let selected_levels = |t: &Value| -> Vec<Option<u64>> {
+        nodes(t)
+            .filter(|n| role(n) == "TreeItem" && label(n) == "w")
+            .filter(|n| n["aria"]["selected"] == Value::Bool(true))
+            .map(level)
+            .collect()
+    };
+    assert_eq!(
+        selected_levels(&tree(cx)),
+        [Some(0)],
+        "the recent row, at the top level"
+    );
+    set(cx, |st| st.sidebar_follow = true);
+    let t = tree_with_here_rows(cx, 2);
+    let rows = nodes(&t)
+        .filter(|n| role(n) == "TreeItem" && label(n) == "w")
+        .count();
+    assert_eq!(rows, 2, "the recent row stays beside the tree's");
+    let selected = selected_levels(&t);
+    assert!(
+        matches!(selected[..], [Some(depth)] if depth > 0),
+        "only the tree's row, under the drive: {selected:?}"
+    );
 }
 
 /// Settings search (#400): the box is named, its hits are a named list whose items say the

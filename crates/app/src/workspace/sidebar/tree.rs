@@ -159,6 +159,26 @@ impl Tree {
         self.children.get(path)
     }
 
+    /// Whether the tree from `root`, under the favorites list (`favorite`) or This PC and Network,
+    /// draws a row of `target`: it is `root`, or under it with every folder on the way open and
+    /// listing the next.
+    pub(crate) fn draws(&self, root: &Path, target: &Path, favorite: bool) -> bool {
+        let mut dir = root;
+        while dir != target {
+            if !self.is_open(dir, favorite) {
+                return false;
+            }
+            let Some(Some(list)) = self.children(dir) else {
+                return false;
+            };
+            let Some(next) = list.iter().find(|child| target.starts_with(child)) else {
+                return false;
+            };
+            dir = next;
+        }
+        true
+    }
+
     /// A background check found that `path` has no subfolders.
     pub(crate) fn is_leaf(&self, path: &Path) -> bool {
         self.leaf.contains(path)
@@ -459,6 +479,32 @@ impl Sidebar {
         // no row marked there, so nothing scrolls and the favorite stays in view (#1486).
         self.reveal.set(to_list.is_empty());
         Some(to_list)
+    }
+
+    /// Whether a folder tree the sidebar draws has a row of `target`: a favorite's in the list, or
+    /// one under This PC or Network while that section is shown and not collapsed.
+    pub(super) fn tree_draws(&self, target: &Path, places: &[Place], cx: &App) -> bool {
+        let Some(store) = SettingsStore::try_global(cx) else {
+            return false;
+        };
+        let store = store.read(cx);
+        let settings = &store.settings;
+        let open = |section| !settings.is_hidden(section) && !settings.is_collapsed(section);
+        let draws = |root: &Path, favorite| self.tree.draws(root, target, favorite);
+        let place_draws = |belongs: &dyn Fn(PlaceKind) -> bool| {
+            places.iter().any(|p| {
+                belongs(p.kind) && !settings.is_place_hidden(&p.path) && draws(&p.path, false)
+            })
+        };
+        let mapped = settings.is_hidden(SidebarSection::Network);
+        self.listed_pins(settings).iter().any(|p| draws(p, true))
+            || (open(SidebarSection::ThisPc) && place_draws(&|kind| in_this_pc(kind, mapped)))
+            || (open(SidebarSection::Network)
+                && (place_draws(&is_network_drive)
+                    || network_shares(store, places)
+                        .iter()
+                        .any(|s| draws(s, false))
+                    || settings.remote_places.iter().any(|p| draws(&p.url, false))))
     }
 
     /// An expandable folder; renders subfolders recursively when open. `favorite`: the row is a
@@ -994,31 +1040,14 @@ impl Sidebar {
             return;
         }
         let start = out.len();
-        self.render_places(
-            places,
-            |kind| matches!(kind, PlaceKind::Drive { remote: true, .. }),
-            current,
-            out,
-            cx,
-        );
+        self.render_places(places, is_network_drive, current, out, cx);
         // Named first, with the names borrowed rather than copied on every frame: drawing the rows
         // needs `cx` to itself.
         let (shares, remotes) = {
             let store = SettingsStore::global(cx).read(cx);
             let settings = &store.settings;
             let names = &settings.place_names;
-            // Stored newest first (for eviction, in the session) but listed by name, so rows
-            // don't jump around as shares are visited.
-            let mut shares: Vec<PathBuf> = store
-                .state
-                .get()
-                .net_places
-                .iter()
-                .filter(|s| !crate::place_names::listed_among(places, s))
-                .cloned()
-                .collect();
-            shares.sort_by_cached_key(|s| arke_core::sort::NameKey::new(&s.to_string_lossy()));
-            let shares: Vec<(PathBuf, String)> = shares
+            let shares: Vec<(PathBuf, String)> = network_shares(store, places)
                 .into_iter()
                 .map(|share| {
                     let label = crate::place_names::shown_name(names, &share)
@@ -1154,7 +1183,7 @@ fn has_subfolder(fs: &dyn arke_core::Fs, dir: &Path, hiding: Hiding) -> bool {
 
 /// What a folder is called under its parent: its name, also a share's under its server
 /// (`\\nas\docs` is a root, so [`display_name`] gives all of it).
-fn child_name(path: &Path) -> String {
+pub(super) fn child_name(path: &Path) -> String {
     let name = display_name(path);
     match name.strip_prefix(r"\\").map(|s| s.trim_end_matches('\\')) {
         Some(share) => share.rsplit('\\').next().unwrap_or(share).to_owned(),
@@ -1224,6 +1253,27 @@ pub(in crate::workspace) const fn in_this_pc(kind: PlaceKind, mapped: bool) -> b
                 | PlaceKind::Phone
         ),
     }
+}
+
+/// Whether a place of `kind` is listed under Network.
+const fn is_network_drive(kind: PlaceKind) -> bool {
+    matches!(kind, PlaceKind::Drive { remote: true, .. })
+}
+
+/// The shares opened before that Network draws a tree of, after its drives: those no place
+/// lists, stored newest first (for eviction) but listed by name, so rows don't jump around as
+/// shares are visited.
+fn network_shares(store: &SettingsStore, places: &[Place]) -> Vec<PathBuf> {
+    let mut shares: Vec<PathBuf> = store
+        .state
+        .get()
+        .net_places
+        .iter()
+        .filter(|s| !crate::place_names::listed_among(places, s))
+        .cloned()
+        .collect();
+    shares.sort_by_cached_key(|s| arke_core::sort::NameKey::new(&s.to_string_lossy()));
+    shares
 }
 
 /// How many places the tree can follow into: This PC's, and the mapped drives wherever they are
@@ -1769,7 +1819,7 @@ impl Sidebar {
 /// the bar hangs just under it: with the name and the bar centered together, the name sat above
 /// the icon's middle and the drives looked out of step with the folders above them. The line is
 /// the tight one, so the bar sits close under the name, and the bar is a hairline (2 px).
-fn tree_label(label: String, space: Option<DriveSpace>) -> impl IntoElement {
+pub(super) fn tree_label(label: String, space: Option<DriveSpace>) -> impl IntoElement {
     let Some(space) = space else {
         // Most rows are folders: one text box, as before. A drive keeps its letter in view.
         if crate::place_names::letter_suffix(&label).is_none() {

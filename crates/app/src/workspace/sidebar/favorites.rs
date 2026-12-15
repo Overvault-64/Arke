@@ -25,7 +25,7 @@ use crate::assets::{Icon, folder_glyph};
 use crate::explorer::drop_policy::{Role, Target as DropTarget};
 use crate::explorer::enter::into_zip;
 use crate::explorer::{Added, DropPlace, Edges, Look, TakesDrops as _};
-use crate::settings::{PinSlot, SettingsStore, SidebarSection};
+use crate::settings::{PinSlot, Settings, SettingsStore, SidebarSection};
 use crate::shell::Place;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
@@ -205,6 +205,25 @@ impl Sidebar {
         tiles_of(settings, self.places(cx))
     }
 
+    /// Collapsed, Favorites keeps only its heading: the tiles go with the list (#648). While a
+    /// favorite is renamed it is drawn open, so the box shows (Rename from Home, #795).
+    fn favorites_collapsed(&self, settings: &Settings) -> bool {
+        settings.is_collapsed(SidebarSection::Favorites) && self.favorite_rename.is_none()
+    }
+
+    /// The favorites the list draws a row of, each its folder's tree or its file: none while
+    /// Favorites is hidden or collapsed, nor those in a group folded to its title.
+    pub(super) fn listed_pins<'a>(&self, settings: &'a Settings) -> Vec<&'a Path> {
+        if settings.is_hidden(SidebarSection::Favorites) || self.favorites_collapsed(settings) {
+            return Vec::new();
+        }
+        let groups = self.group_blocks(settings);
+        (settings.pinned.iter().enumerate())
+            .filter(|(ix, _)| !groups.iter().any(|g| g.folded && g.rows.contains(ix)))
+            .map(|(_, path)| path.as_path())
+            .collect()
+    }
+
     /// Pins section: the "Favorites" heading, then what it owns (#648): the draggable tiles, and
     /// the list below them: favorites whose name doesn't fit on a tile (#174), then the pinned
     /// folders. `rule`: it is right under the tabs, so a rule sets it apart; `offset`: where its
@@ -216,14 +235,11 @@ impl Sidebar {
         offset: usize,
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, Option<usize>) {
-        let renaming = self.favorite_rename.is_some();
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let pinned = settings.pinned.clone();
         let groups = self.group_blocks(settings);
         let ungrouped = groups.first().map_or(pinned.len(), |g| g.rows.start);
-        // Collapsed, Favorites keeps only its heading: the tiles go with the list (#648). While a
-        // favorite is renamed it is drawn open, so the box shows (Rename from Home, #795).
-        let collapsed = settings.is_collapsed(SidebarSection::Favorites) && !renaming;
+        let collapsed = self.favorites_collapsed(settings);
         // Hidden (#323, #463): Favorites takes its tiles and its list with it; hiding Home only
         // removes the Home row. The Recycle Bin and the Shelf are sections of their own (#1026).
         let list_hidden = settings.is_hidden(SidebarSection::Favorites);

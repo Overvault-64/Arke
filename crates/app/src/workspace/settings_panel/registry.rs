@@ -1187,6 +1187,26 @@ pub(super) static ROWS: &[Row] = &[
     // The sections shown and their order are arranged in the sidebar itself (`layout.rs`,
     // R-10): hidden ones come back from its menus, and "Reset all" keeps them as the user's own.
     Row::new(
+        (P::SidebarHome, G::Sidebar, 30),
+        "sidebar-recent",
+        "settings.sidebar_recent",
+        tabs_sidebar::sidebar_recent,
+    )
+    .words(&["recent", "history"])
+    .holds(on_off!(sidebar_recent)),
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 35),
+        "sidebar-recent-count",
+        "settings.sidebar_recent_count",
+        tabs_sidebar::sidebar_recent_count,
+    )
+    .when(|p| p.s.sidebar_recent)
+    .words(&["recent", "history"])
+    .holds(plain!(sidebar_recent_count, |s| label_of(
+        &tabs_sidebar::sidebar_recent_count_options(),
+        &s.sidebar_recent_count
+    ))),
+    Row::new(
         (P::SidebarHome, G::Sidebar, 40),
         "recycle-pinned",
         "settings.recycle_pinned",

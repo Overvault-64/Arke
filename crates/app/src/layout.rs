@@ -115,6 +115,8 @@ pub(crate) enum Item {
     /// The Shelf's row and its items, under the Recycle Bin as built; it moves on its own since
     /// 0.13 (#1028).
     Shelf,
+    /// The folders visited last that aren't favorites, under the Shelf as built.
+    RecentFolders,
     ThisPc,
     Network,
     /// The vertical tabs (with the tabs on top, the sidebar has none).
@@ -149,6 +151,7 @@ impl Region {
                 Item::Favorites,
                 Item::RecycleBin,
                 Item::Shelf,
+                Item::RecentFolders,
                 Item::ThisPc,
                 Item::Network,
                 Item::Tabs,
@@ -204,34 +207,18 @@ impl Area {
 
 impl Item {
     /// Every item.
-    pub(crate) const ALL: [Self; 26] = [
-        Self::Back,
-        Self::Forward,
-        Self::Refresh,
-        Self::EditLayout,
-        Self::SidebarToggle,
-        Self::Paste,
-        Self::NewFolder,
-        Self::Peer,
-        Self::Open,
-        Self::Cut,
-        Self::Copy,
-        Self::Rename,
-        Self::Delete,
-        Self::Sort,
-        Self::View,
-        Self::Sync,
-        Self::Compare,
-        Self::Preview,
-        Self::Split,
-        Self::Home,
-        Self::Favorites,
-        Self::RecycleBin,
-        Self::Shelf,
-        Self::ThisPc,
-        Self::Network,
-        Self::Tabs,
-    ];
+    pub(crate) fn all() -> impl Iterator<Item = Self> {
+        [
+            Region::Nav,
+            Region::PaneActions,
+            Region::PaneTools,
+            Region::Sidebar,
+        ]
+        .into_iter()
+        .flat_map(Region::items)
+        .copied()
+        .chain(std::iter::once(Self::SidebarToggle))
+    }
 
     /// Its stable key in the settings.
     pub(crate) const fn key(self) -> &'static str {
@@ -259,6 +246,7 @@ impl Item {
             Self::Favorites => "favorites",
             Self::RecycleBin => "recycle_bin",
             Self::Shelf => "shelf",
+            Self::RecentFolders => "recent_folders",
             Self::ThisPc => "this_pc",
             Self::Network => "network",
             Self::Tabs => "tabs",
@@ -286,6 +274,7 @@ impl Item {
             | Self::Favorites
             | Self::RecycleBin
             | Self::Shelf
+            | Self::RecentFolders
             | Self::ThisPc
             | Self::Network
             | Self::Tabs => Region::Sidebar,
@@ -333,6 +322,7 @@ impl Item {
             Self::Favorites => t!("sidebar.favorites"),
             Self::RecycleBin => t!("recycle.title"),
             Self::Shelf => t!("shelf.title"),
+            Self::RecentFolders => t!("sidebar.recent_folders"),
             Self::ThisPc => t!("sidebar.this_pc"),
             Self::Network => t!("sidebar.network"),
             Self::Tabs => t!("sidebar.tabs"),
@@ -346,6 +336,7 @@ impl Item {
             Self::Favorites => SidebarSection::Favorites,
             Self::RecycleBin => SidebarSection::RecycleBin,
             Self::Shelf => SidebarSection::Shelf,
+            Self::RecentFolders => SidebarSection::RecentFolders,
             Self::ThisPc => SidebarSection::ThisPc,
             Self::Network => SidebarSection::Network,
             _ => return None,
@@ -359,6 +350,7 @@ impl Item {
             SidebarSection::Favorites => Self::Favorites,
             SidebarSection::RecycleBin => Self::RecycleBin,
             SidebarSection::Shelf => Self::Shelf,
+            SidebarSection::RecentFolders => Self::RecentFolders,
             SidebarSection::ThisPc => Self::ThisPc,
             SidebarSection::Network => Self::Network,
         }
@@ -797,6 +789,7 @@ pub(crate) fn is_builtin(area: Area, s: &Settings) -> bool {
                 && s.hidden_places.is_empty()
                 && s.place_order.is_empty()
                 && s.recycle_pinned
+                && !s.sidebar_recent
         }
     }
 }
@@ -815,6 +808,8 @@ pub(crate) struct Saved {
     recycle: bool,
     /// What was moved in or out of the sidebar's bottom row (`Settings::sidebar_foot`).
     foot: Option<Vec<String>>,
+    /// The sidebar's Recent folders are shown (`Settings::sidebar_recent`).
+    recent: bool,
     /// The sidebar's places taken off one by one (`Settings::hidden_places`).
     places: Vec<std::path::PathBuf>,
     /// The order of its places (`Settings::place_order`).
@@ -839,6 +834,7 @@ impl Saved {
                 s.sidebar_foot.clone_from(&self.foot);
                 s.hidden_sections.clone_from(&self.sections);
                 s.recycle_pinned = self.recycle;
+                s.sidebar_recent = self.recent;
                 s.hidden_places.clone_from(&self.places);
                 s.place_order.clone_from(&self.place_order);
             }
@@ -859,6 +855,7 @@ pub(crate) fn reset(s: &mut Settings, area: Area) -> Saved {
         sections: Vec::new(),
         recycle: true,
         foot: None,
+        recent: false,
         places: Vec::new(),
         place_order: Vec::new(),
     }
@@ -894,6 +891,7 @@ fn save(s: &Settings, area: Area) -> Saved {
         foot: (area == Area::Sidebar)
             .then(|| s.sidebar_foot.clone())
             .flatten(),
+        recent: s.sidebar_recent,
         places: if area == Area::Sidebar {
             s.hidden_places.clone()
         } else {
@@ -971,8 +969,7 @@ impl Bar {
         Self {
             actions: order(Region::PaneActions, s),
             tools: order(Region::PaneTools, s),
-            hidden: Item::ALL
-                .into_iter()
+            hidden: Item::all()
                 .filter(|item| !matches!(item.region(), Region::Sidebar) && is_hidden(*item, s))
                 .collect(),
             nav: nav_order(NavPlace::PaneBar, s),
@@ -1018,9 +1015,9 @@ mod tests {
     /// Every key names one item, and the buttons' ids name the item drawn there.
     #[test]
     fn keys_are_stable_and_unique() {
-        for item in Item::ALL {
+        for item in Item::all() {
             assert_eq!(
-                Item::ALL.iter().filter(|i| i.key() == item.key()).count(),
+                Item::all().filter(|i| i.key() == item.key()).count(),
                 1,
                 "{item:?}"
             );
@@ -1042,13 +1039,15 @@ mod tests {
         assert_eq!(foot(&s), [Item::Shelf, Item::RecycleBin]);
         assert!(!sections(&s).iter().any(|i| fits_foot(*i)));
         // The favorites moved past This PC: the two stay in the row.
-        let shown = sections(&s);
+        let mut shown = sections(&s);
+        shown.retain(|i| !is_hidden(*i, &s));
         move_among(&mut s, Item::Favorites, &shown, KeyMove::Later).expect("moves");
         assert_eq!(foot(&s), [Item::Shelf, Item::RecycleBin]);
         assert_eq!(
             sections(&s),
             [
                 Item::Home,
+                Item::RecentFolders,
                 Item::ThisPc,
                 Item::Favorites,
                 Item::Network,
@@ -1112,6 +1111,7 @@ mod tests {
                 "favorites",
                 "recycle_bin",
                 "shelf",
+                "recent_folders",
                 "this_pc",
                 "tabs",
                 "network"
@@ -1342,7 +1342,7 @@ mod tests {
     }
 
     /// Hiding keeps the sidebar's sections in `hidden_sections` (0.11 reads it), the rest in
-    /// their own lists; the tabs stay.
+    /// their own lists; the tabs stay. Recent folders, hidden as built, is listed too.
     #[test]
     fn hidden_items_come_back_from_their_area() {
         let mut s = Settings::default();
@@ -1362,7 +1362,7 @@ mod tests {
         assert_eq!(hidden_items(Area::Nav, &s), [Item::Refresh]);
         assert_eq!(
             hidden_items(Area::Sidebar, &s),
-            [Item::Shelf, Item::Network]
+            [Item::Shelf, Item::RecentFolders, Item::Network]
         );
         let bar = Bar::of(&s);
         assert!(!bar.shows(Item::Cut) && !bar.shows(Item::Refresh));

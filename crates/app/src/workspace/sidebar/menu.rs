@@ -47,6 +47,8 @@ pub(in crate::workspace) enum MenuFor {
     Favorite,
     /// A favorite card on Home (Home shows the tiles only).
     HomeFavorite,
+    /// A row of the sidebar's Recent folders.
+    Recent,
 }
 
 /// The command of the file list's menus that does what a row of the window's does, for a folder,
@@ -156,6 +158,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::ForgetShare(_)
         | A::ForgetRemote(_)
         | A::RemoveRecent(_)
+        | A::ForgetRecentFolder(_)
         | A::ShelfRemove(_)
         | A::ShelfClear
         | A::CloseTab(_)
@@ -311,6 +314,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::DeleteGroup(_)
         | A::MapDrive
         | A::RemoveRecent(_)
+        | A::ForgetRecentFolder(_)
         | A::SetSidebarPeek(_)
         | A::ToggleFollow(_)
         | A::FavoritesAsList(_)
@@ -395,7 +399,10 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::RenameGroup(_) | A::DeleteGroup(_) => 34,
         // The Recycle Bin row's own commands, a group of their own between opening and the
         // favorites' rows; a recent file's own row, after its properties (in another menu).
-        A::EmptyRecycleBin | A::RestoreAllRecycled | A::RemoveRecent(_) => 13,
+        A::EmptyRecycleBin
+        | A::RestoreAllRecycled
+        | A::RemoveRecent(_)
+        | A::ForgetRecentFolder(_) => 13,
         A::DisconnectDrive(_)
         | A::EjectDrive(_)
         | A::FormatDrive(_)
@@ -744,10 +751,11 @@ impl Workspace {
         if favorite && settings.is_favorite_file(path) {
             return file_menu(path, Some(at), settings);
         }
-        // The place itself (a drive, a network place, a favorite), not a folder in its tree.
+        // The place itself (a drive, a network place, a favorite, a recent folder), not a folder
+        // in its tree.
         let depth = match at {
             MenuFor::Tree { depth } | MenuFor::PathBar { depth } => depth,
-            MenuFor::Favorite | MenuFor::HomeFavorite => 0,
+            MenuFor::Favorite | MenuFor::HomeFavorite | MenuFor::Recent => 0,
         };
         let top = depth == 0;
         // A folder of the tree is there itself; a favorite is only a link to its folder.
@@ -820,6 +828,12 @@ impl Workspace {
             items.push(row(
                 t!("sidebar.hide_place"),
                 SidebarAction::HidePlace(place.clone()),
+            ));
+        }
+        if at == MenuFor::Recent {
+            items.push(row(
+                t!("sidebar.forget_recent_folder"),
+                SidebarAction::ForgetRecentFolder(place.clone()),
             ));
         }
 
@@ -932,8 +946,9 @@ impl Workspace {
         }
         // The Windows menu, after the rows above, as the file list's menu ends with it (#1056):
         // for a drive or a folder of This PC (the user's folder, a cloud folder), and for a folder
-        // of the tree or a favorite, so it isn't needed to open the parent folder first. Not for
-        // places Windows has no menu for (remote, a bare server) or a share at the top.
+        // of the tree, a favorite or a recent folder, so it isn't needed to open the parent folder
+        // first. Not for places Windows has no menu for (remote, a bare server) or a share at the
+        // top of the tree.
         let local_place = places.iter().any(|p| {
             p.path == path
                 && matches!(
@@ -941,7 +956,7 @@ impl Workspace {
                     PlaceKind::Drive { .. } | PlaceKind::Folder(_) | PlaceKind::Cloud
                 )
         });
-        if !remote && !server && (local_place || !top || favorite) {
+        if !remote && !server && (local_place || !top || favorite || at == MenuFor::Recent) {
             items.push(row(
                 t!("menu.more_options"),
                 SidebarAction::MoreOptions(place.clone()),

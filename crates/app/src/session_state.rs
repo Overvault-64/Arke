@@ -617,6 +617,17 @@ pub(crate) fn clear_recent_folders(cx: &mut App) {
     save_soon(cx);
 }
 
+/// "Remove from recent folders" (the sidebar's Recent folders): the folder is forgotten, written
+/// so at once like "Clear history", and the sidebars drop its row.
+pub(crate) fn forget_recent_folder(path: &Path, cx: &mut App) {
+    SettingsStore::global(cx).update(cx, |s, cx| {
+        s.state
+            .change(|st| st.recent.retain(|p| !arke_core::path::same(p, path)));
+        cx.notify();
+    });
+    save_soon(cx);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
