@@ -11,18 +11,20 @@
 //! empty list is the built-in order, drawn just as before.
 //!
 //! The pane bar has two segments that are ordered apart (R-3): its actions (the folder's and the
-//! selection's, which take turns) and its view tools. Up, the path bar, View options and "⋯" stay
-//! where they are; the pane bar folds into "⋯" by its own fixed ranks, whatever the order
-//! (`explorer/fold.rs`). Both panes of a split tab share one arrangement. The Recycle Bin, the
-//! Shelf and the Windows folders are sections of their own since 0.13 (#1026, #1028, #1081): an
-//! order stored before puts them after the favorites, where they were. The navigation group's
+//! selection's, which take turns) and its view tools. The actions go together after the path bar,
+//! as built, or before Up (`Settings::pane_actions_first`, [`place_actions`]), with the
+//! selection's "⋯" last among them; Up, the path bar and View options stay where they are, and the
+//! pane bar folds into "⋯" by its own fixed ranks, whatever the order (`explorer/fold.rs`). Both
+//! panes of a split tab share one arrangement. The Recycle Bin, the Shelf and the Windows folders
+//! are sections of their own since 0.13 (#1026, #1028, #1081): an order stored before puts them
+//! after the favorites, where they were. The navigation group's
 //! four buttons (Back, Forward, Refresh, the pen) each go on their own, in any order, to the
 //! sidebar's top row or the start of the panes' bars (`Settings::nav_sidebar_top`,
 //! `Settings::nav_pane_bar`, [`move_nav`]); the sidebar's button beside them only hides (#948).
 //!
 //! The editing itself is here as plain functions on [`Settings`], so the keyboard (Shift+Alt with
 //! the arrows, #836), the right-click menus and the layout editor (`workspace/edit_layout.rs`)
-//! share it: move one item among the items drawn now ([`move_among`], or to a place with
+//! share it: move one item among the items drawn now ([`shift`], or to a place with
 //! [`move_to`]), hide or show one ([`set_hidden`]), reset a whole area ([`reset`]) and put it back
 //! ([`Saved::restore`]), or the whole arrangement ([`Snapshot`]).
 
@@ -62,7 +64,7 @@ pub(crate) enum Area {
 pub(crate) enum Region {
     /// The navigation group: its order is fixed.
     Nav,
-    /// The pane bar's actions, after the path bar.
+    /// The pane bar's actions, after the path bar or before Up.
     PaneActions,
     /// The pane bar's view tools, after the divider.
     PaneTools,
@@ -675,6 +677,58 @@ pub(crate) fn move_to(
     Some((place, shown.len()))
 }
 
+/// Shift+Alt with an arrow, Home or End, or a menu's move, on `item` among `shown`: it moves as
+/// [`move_among`] has it; an action already at the end facing the path bar takes the actions on
+/// to its other side ([`place_actions`]). What screen readers are told, or `None` when nothing
+/// moved.
+pub(crate) fn shift(s: &mut Settings, item: Item, shown: &[Item], to: KeyMove) -> Option<String> {
+    if let Some((place, count)) = move_among(s, item, shown, to) {
+        return Some(moved_text(item, place, count));
+    }
+    let earlier = matches!(to, KeyMove::Earlier | KeyMove::Above | KeyMove::First);
+    (item.region() == Region::PaneActions
+        && shown.contains(&item)
+        && earlier != s.pane_actions_first)
+        .then(|| place_actions(s, earlier))
+        .flatten()
+}
+
+/// Puts the pane bar's actions before Up and the path bar (`first`) or after them, as built.
+/// What screen readers are told, or `None` when they are there already.
+pub(crate) fn place_actions(s: &mut Settings, first: bool) -> Option<String> {
+    if s.pane_actions_first == first {
+        return None;
+    }
+    s.pane_actions_first = first;
+    Some(actions_placed_text(first))
+}
+
+/// What screen readers are told once the pane bar's actions went before Up (`first`) or after
+/// the path bar: "Buttons, Before the path bar".
+pub(crate) fn actions_placed_text(first: bool) -> String {
+    let place = if first {
+        t!("layout.place_before_path")
+    } else {
+        t!("layout.place_after_path")
+    };
+    t!(
+        "layout.moved",
+        name = t!("layout.region_actions"),
+        position = place
+    )
+    .into_owned()
+}
+
+/// The pane bar's actions with the divider after them, `segment`, as what goes before Up and
+/// what goes after the path bar: one of the two holds it, by `first`.
+pub(crate) fn around_path<T>(first: bool, segment: T) -> [Option<T>; 2] {
+    if first {
+        [Some(segment), None]
+    } else {
+        [None, Some(segment)]
+    }
+}
+
 /// What screen readers are told once `item` moved to `place` of `count`: "Network, 3 of 5".
 pub(crate) fn moved_text(item: Item, place: usize, count: usize) -> String {
     t!(
@@ -706,7 +760,9 @@ pub(crate) fn is_builtin(area: Area, s: &Settings) -> bool {
         Area::Nav => {
             s.nav_hidden.is_empty() && s.nav_sidebar_top.is_empty() && s.nav_pane_bar.is_empty()
         }
-        Area::PaneBar => s.pane_bar_order.is_empty() && s.pane_bar_hidden.is_empty(),
+        Area::PaneBar => {
+            s.pane_bar_order.is_empty() && s.pane_bar_hidden.is_empty() && !s.pane_actions_first
+        }
         Area::Sidebar => {
             s.sidebar_order.is_empty()
                 && s.hidden_sections.is_empty()
@@ -733,6 +789,8 @@ pub(crate) struct Saved {
     recent: bool,
     /// The sidebar's places taken off one by one (`Settings::hidden_places`).
     places: Vec<std::path::PathBuf>,
+    /// The pane bar's actions come before Up (`Settings::pane_actions_first`).
+    actions_first: bool,
 }
 
 impl Saved {
@@ -747,6 +805,7 @@ impl Saved {
             Area::PaneBar => {
                 s.pane_bar_order.clone_from(&self.order);
                 s.pane_bar_hidden.clone_from(&self.hidden);
+                s.pane_actions_first = self.actions_first;
             }
             Area::Sidebar => {
                 s.sidebar_order.clone_from(&self.order);
@@ -773,6 +832,7 @@ pub(crate) fn reset(s: &mut Settings, area: Area) -> Saved {
         recycle: true,
         recent: false,
         places: Vec::new(),
+        actions_first: false,
     }
     .restore(s);
     saved
@@ -809,6 +869,7 @@ fn save(s: &Settings, area: Area) -> Saved {
         } else {
             Vec::new()
         },
+        actions_first: s.pane_actions_first,
     }
 }
 
@@ -858,6 +919,8 @@ pub(crate) fn is_all_builtin(s: &Settings) -> bool {
 pub(crate) struct Bar {
     /// The actions in their order.
     pub(crate) actions: Vec<Item>,
+    /// The actions come before Up and the path bar (`Settings::pane_actions_first`).
+    pub(crate) actions_first: bool,
     /// The view tools in their order.
     pub(crate) tools: Vec<Item>,
     /// The pane bar's and the navigation group's items taken off.
@@ -875,6 +938,7 @@ impl Bar {
     pub(crate) fn of(s: &Settings) -> Self {
         Self {
             actions: order(Region::PaneActions, s),
+            actions_first: s.pane_actions_first,
             tools: order(Region::PaneTools, s),
             hidden: Item::ALL
                 .into_iter()
@@ -1142,6 +1206,7 @@ mod tests {
         set_hidden(&mut s, Item::Network, true);
         set_hidden(&mut s, Item::Refresh, false);
         move_among(&mut s, Item::Tabs, Region::Sidebar.items(), KeyMove::First);
+        place_actions(&mut s, true);
         put_nav_at(&mut s, NavPlace::PaneBar);
         s.tab_strip_place = TabStripPlace::TitleBar;
         assert_ne!(s, before);
@@ -1165,6 +1230,40 @@ mod tests {
             keys(&order(Region::PaneActions, &s))[..2],
             ["new_folder", "paste"]
         );
+    }
+
+    /// An action at the end facing the path bar takes the actions on to its other side, and back;
+    /// the view tools and an action with room to move don't cross. Off the built-in side the pane
+    /// bar isn't as built.
+    #[test]
+    fn the_actions_cross_the_path_bar_from_their_end() {
+        let mut s = Settings::default();
+        let built = [Item::Paste, Item::NewFolder];
+        let swapped = [Item::NewFolder, Item::Paste];
+        assert_eq!(
+            shift(&mut s, Item::Paste, &built, KeyMove::Later),
+            Some(moved_text(Item::Paste, 1, 2))
+        );
+        assert_eq!(shift(&mut s, Item::Paste, &swapped, KeyMove::Later), None);
+        assert_eq!(
+            shift(&mut s, Item::Paste, &swapped, KeyMove::Earlier),
+            Some(moved_text(Item::Paste, 0, 2))
+        );
+        assert!(!s.pane_actions_first, "room to move: it moves among them");
+        assert_eq!(
+            shift(&mut s, Item::Paste, &built, KeyMove::First),
+            Some(actions_placed_text(true))
+        );
+        assert!(s.pane_actions_first && !is_builtin(Area::PaneBar, &s));
+        assert_eq!(shift(&mut s, Item::Paste, &built, KeyMove::Earlier), None);
+        assert_eq!(
+            shift(&mut s, Item::NewFolder, &built, KeyMove::Last),
+            Some(actions_placed_text(false))
+        );
+        assert!(!s.pane_actions_first && is_builtin(Area::PaneBar, &s));
+        let tools = Region::PaneTools.items();
+        assert_eq!(shift(&mut s, Item::Sort, tools, KeyMove::Earlier), None);
+        assert_eq!(place_actions(&mut s, false), None, "there already");
     }
 
     /// Back, Forward and the sidebar's button can be hidden (#948), the button with the
@@ -1334,6 +1433,7 @@ mod tests {
         let mut s = Settings {
             pane_bar_order: vec!["delete".to_owned()],
             pane_bar_hidden: vec!["cut".to_owned()],
+            pane_actions_first: true,
             sidebar_order: vec!["tabs".to_owned()],
             hidden_sections: vec![SidebarSection::Network],
             nav_hidden: vec!["refresh".to_owned()],
@@ -1344,6 +1444,7 @@ mod tests {
         assert!(!is_builtin(Area::PaneBar, &s));
         let saved = reset(&mut s, Area::PaneBar);
         assert!(is_builtin(Area::PaneBar, &s));
+        assert!(!s.pane_actions_first, "after the path bar, as built");
         assert_eq!(s.sidebar_order, before.sidebar_order, "the sidebar stays");
         assert_eq!(
             s.nav_hidden, before.nav_hidden,

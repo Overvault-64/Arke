@@ -109,7 +109,7 @@ settings! {
         net_places_removed remote_places
         insecure_http dav_redirects place_names favorite_names favorite_files hidden_places sidebar_collapsed
         sidebar_peek sidebar_follow
-        layout_tip_seen font background_image background_opacity ui_scale sidebar_width
+        pane_actions_first layout_tip_seen font background_image background_opacity ui_scale sidebar_width
         sidebar_split show_hidden show_extensions show_thumbnails network_thumbnails
         sort_descending default_icon_size remember_folder_views keep_running open_folders_in_arke
         middle_release title_suffix

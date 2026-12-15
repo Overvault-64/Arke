@@ -166,16 +166,38 @@ fn shift_alt_moves_a_pane_bar_button_and_says_where(cx: &mut TestAppContext) {
     );
     assert!(bounds(cx, "sel-delete").left() < bounds(cx, "sel-open").left());
     assert!(told(cx, &crate::layout::moved_text(Item::Delete, 0, 5)));
-    // Already first: nothing moves.
+    // Already first, facing the path bar: the actions go on to before Up, in their order, the
+    // keyboard staying on it, and the keyboard goes from the last of them to Up.
     cx.simulate_keystrokes("alt-shift-left");
     settle(cx);
     assert_eq!(actions_stored(cx)[3], "delete");
+    assert!(current(cx).pane_actions_first);
+    assert!(
+        bounds(cx, "sel-rename").right() < bounds(cx, "up").left(),
+        "drawn before Up"
+    );
+    assert!(keyboard_on(cx, "sel-delete"), "the keyboard stays on it");
+    assert!(told(cx, &crate::layout::actions_placed_text(true)));
+    cx.simulate_keystrokes("alt-shift-left");
+    settle(cx);
+    assert!(current(cx).pane_actions_first, "nowhere further");
+    keyboard_to(cx, &view, "sel-rename");
+    cx.simulate_keystrokes("right");
+    settle(cx);
+    assert!(keyboard_on(cx, "up"), "the keyboard order is the drawn one");
     // Up stays where it is.
-    keyboard_to(cx, &view, "up");
     let before = current(cx).pane_bar_order;
     cx.simulate_keystrokes("alt-shift-right");
     settle(cx);
     assert_eq!(current(cx).pane_bar_order, before);
+    assert!(current(cx).pane_actions_first);
+    // The last action, facing the path bar now, takes them back after it.
+    keyboard_to(cx, &view, "sel-rename");
+    cx.simulate_keystrokes("alt-shift-right");
+    settle(cx);
+    assert!(!current(cx).pane_actions_first);
+    assert!(bounds(cx, "up").right() < bounds(cx, "sel-delete").left());
+    assert!(told(cx, &crate::layout::actions_placed_text(false)));
 }
 
 /// A button's right click offers what it can do there and Hide; hidden, it isn't drawn (its keys
@@ -194,6 +216,7 @@ fn a_hidden_button_comes_back_from_show_hidden_items(cx: &mut TestAppContext) {
             t!("layout.move_left").into_owned(),
             t!("layout.move_right").into_owned(),
             hide.clone(),
+            t!("layout.actions_before_path").into_owned(),
             t!("layout.edit_menu").into_owned(),
         ])
     );
@@ -220,6 +243,16 @@ fn a_hidden_button_comes_back_from_show_hidden_items(cx: &mut TestAppContext) {
     assert!(current(cx).pane_bar_hidden.is_empty());
     assert!(drawn(cx, "sel-cut"), "back");
     assert!(labels(cx).is_none(), "the menu closed");
+
+    // An action's menu takes the actions to the path bar's other side, and back.
+    side_menus::right_click(cx, "sel-cut");
+    pick(cx, &t!("layout.actions_before_path"));
+    assert!(current(cx).pane_actions_first);
+    assert!(bounds(cx, "sel-delete").right() < bounds(cx, "up").left());
+    assert!(told(cx, &crate::layout::actions_placed_text(true)));
+    side_menus::right_click(cx, "sel-cut");
+    pick(cx, &t!("layout.actions_after_path"));
+    assert!(!current(cx).pane_actions_first);
 }
 
 /// Shift+Alt with Up on a section's heading moves the section among the ones shown: saved, the
@@ -407,7 +440,8 @@ const FOLD_ORDER: [&str; 4] = ["sel-open", "sel-rename", "sel-copy", "sel-delete
 
 /// With Delete first, Cut hidden and Split before Sort, the pane bar still folds by the width
 /// alone and in its own order (the least used first, Delete last), whatever the order drawn:
-/// nothing overlaps or runs past the row, and what is drawn keeps the user's order.
+/// nothing overlaps or runs past the row, and what is drawn keeps the user's order, with the
+/// actions on either side of the path bar.
 #[gpui::test]
 fn the_pane_bar_folds_with_the_users_order(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open(cx);
@@ -432,51 +466,64 @@ fn the_pane_bar_folds_with_the_users_order(cx: &mut TestAppContext) {
         .to_vec();
         st.pane_bar_hidden = vec!["cut".to_owned()];
     });
-    let mut seen_folded = false;
-    // Down to the window's minimum width (720).
-    for width in (720..=1600_u16).rev().step_by(20) {
-        cx.simulate_resize(size(px(f32::from(width)), px(900.)));
-        settle(cx);
-        select_one(cx, &view);
-        assert!(!drawn(cx, "sel-cut"), "{width}: hidden");
-        let shown: Vec<bool> = FOLD_ORDER.iter().map(|id| drawn(cx, id)).collect();
-        // A button that is drawn has every one after it in the fold order drawn too.
-        if let Some(first) = shown.iter().position(|s| *s) {
-            assert!(shown[first..].iter().all(|s| *s), "{width}: {shown:?}");
+    for actions_first in [false, true] {
+        change(cx, move |st| st.pane_actions_first = actions_first);
+        let mut seen_folded = false;
+        // Down to the window's minimum width (720).
+        for width in (720..=1600_u16).rev().step_by(20) {
+            let at = format!("{width}, actions first: {actions_first}");
+            cx.simulate_resize(size(px(f32::from(width)), px(900.)));
+            settle(cx);
+            select_one(cx, &view);
+            assert!(!drawn(cx, "sel-cut"), "{at}: hidden");
+            let shown: Vec<bool> = FOLD_ORDER.iter().map(|id| drawn(cx, id)).collect();
+            // A button that is drawn has every one after it in the fold order drawn too.
+            if let Some(first) = shown.iter().position(|s| *s) {
+                assert!(shown[first..].iter().all(|s| *s), "{at}: {shown:?}");
+            }
+            seen_folded |= !shown[0];
+            // Delete is drawn before the others, as arranged.
+            if drawn(cx, "sel-delete") && drawn(cx, "sel-copy") {
+                assert!(bounds(cx, "sel-delete").left() < bounds(cx, "sel-copy").left());
+            }
+            // Split before Sort.
+            if drawn(cx, "sort-options") {
+                assert!(bounds(cx, "toggle-split").left() < bounds(cx, "sort-options").left());
+            }
+            // Nothing past the row's ends, nothing over Up or the path bar.
+            let row = bounds(cx, "pane-row");
+            let after_path = (bounds(cx, "path-bar").right(), row.right());
+            let actions = if actions_first {
+                (row.left(), bounds(cx, "up").left())
+            } else {
+                after_path
+            };
+            assert_within(cx, &FOLD_ORDER, actions, &at);
+            assert_within(cx, &["sel-more"], actions, &at);
+            let tools = ["toggle-split", "toggle-preview", "view-options"];
+            assert_within(cx, &tools, after_path, &at);
         }
-        seen_folded |= !shown[0];
-        // Delete is drawn before the others, as arranged.
-        if drawn(cx, "sel-delete") && drawn(cx, "sel-copy") {
-            assert!(bounds(cx, "sel-delete").left() < bounds(cx, "sel-copy").left());
-        }
-        // Split before Sort.
-        if drawn(cx, "sort-options") {
-            assert!(bounds(cx, "toggle-split").left() < bounds(cx, "sort-options").left());
-        }
-        // Nothing past the row's end, nothing over the path bar.
-        let row = bounds(cx, "pane-row");
-        let ends: Vec<Bounds<Pixels>> = FOLD_ORDER
-            .iter()
-            .chain(["sel-more", "toggle-split", "toggle-preview", "view-options"].iter())
-            .filter_map(|id| {
-                if drawn(cx, id) {
-                    Some(bounds(cx, id))
-                } else {
-                    None
-                }
-            })
-            .collect();
-        let path = bounds(cx, "path-bar");
-        for b in ends {
+        assert!(
+            seen_folded,
+            "some width folds Open into ⋯, actions first: {actions_first}"
+        );
+    }
+}
+
+/// The buttons of `ids` that are drawn lie between `left` and `right`.
+fn assert_within(
+    cx: &mut VisualTestContext,
+    ids: &[&str],
+    (left, right): (Pixels, Pixels),
+    at: &str,
+) {
+    for id in ids {
+        if drawn(cx, id) {
+            let b = bounds(cx, id);
             assert!(
-                b.right() <= row.right() + px(0.5),
-                "{width}: {b:?} past {row:?}"
-            );
-            assert!(
-                b.left() >= path.right() - px(0.5),
-                "{width}: {b:?} over the path bar"
+                b.left() >= left - px(0.5) && b.right() <= right + px(0.5),
+                "{at}: {id} {b:?} outside {left:?}..{right:?}"
             );
         }
     }
-    assert!(seen_folded, "some width folds Open into ⋯");
 }

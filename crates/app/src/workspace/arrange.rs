@@ -3,10 +3,11 @@
 //!
 //! Each arrangeable item's menu starts with what can be done to it here, and only that: "Move
 //! left" or "Move right" (up or down in the sidebar) where it has a place to go, "Hide" where it
-//! can be hidden (#836, R-2: Shift+Alt with the arrows does the same from the keyboard). Every
-//! menu of a region then has "Show hidden items ›" while something is hidden there, a submenu
-//! listing them, and "Reset …" while the region isn't as built, which resets at
-//! once and offers Undo on the notice (R-12). The pane bar's menus end with "Edit layout…", as
+//! can be hidden (#836, R-2: Shift+Alt with the arrows does the same from the keyboard); the pane
+//! bar's actions add the side of the path bar they can go to. Every menu of a region then has
+//! "Show hidden items ›" while something is hidden there, a submenu listing them, and "Reset …"
+//! while the region isn't as built, which resets at once and offers Undo on the notice (R-12).
+//! The pane bar's menus end with "Edit layout…", as
 //! the navigation group's pen does ([`crate::layout::EditLayout`]): the layout editor
 //! (`edit_layout.rs`). Back's and Forward's history menus end with where else the navigation
 //! group can go (R-6).
@@ -47,6 +48,8 @@ pub(super) enum LayoutAction {
     Reset(Area),
     /// A button of the navigation group goes there.
     NavTo(Item, NavPlace),
+    /// The pane bar's actions go before Up (`true`) or after the path bar.
+    ActionsFirst(bool),
     /// "Edit layout…".
     Edit,
 }
@@ -59,7 +62,8 @@ impl LayoutAction {
             Self::Hide(_) => Icon::EyeOff,
             Self::Reset(_) => Icon::Undo,
             Self::NavTo(_, NavPlace::SidebarTop) => Icon::Sidebar,
-            Self::NavTo(..) => Icon::ArrowRight,
+            Self::NavTo(..) | Self::ActionsFirst(false) => Icon::ArrowRight,
+            Self::ActionsFirst(true) => Icon::ArrowLeft,
             Self::Edit => Icon::Rename,
             Self::DefaultFolders => Icon::Plus,
             Self::Move { .. } | Self::Show(_) | Self::ShowPlace(_) | Self::Hidden(_) => {
@@ -72,7 +76,7 @@ impl LayoutAction {
     pub(super) const fn group(&self) -> u8 {
         match self {
             Self::Move { .. } | Self::Hide(_) | Self::DefaultFolders => 0,
-            Self::NavTo(..) => 1,
+            Self::NavTo(..) | Self::ActionsFirst(_) => 1,
             Self::Hidden(_) | Self::Reset(_) => 2,
             Self::Edit => 3,
             Self::Show(_) | Self::ShowPlace(_) => 4,
@@ -210,10 +214,31 @@ pub(super) fn pane_bar_menu(item: Option<Item>, shown: &[Item], cx: &App) -> Vec
         Some(item) if item.region() == Region::Nav => nav_item_menu(item, cx),
         _ => {
             let mut rows = item.map_or_else(Vec::new, |item| item_rows(item, shown));
+            if item.is_some_and(|item| item.region() == Region::PaneActions) {
+                let first = SettingsStore::try_global(cx)
+                    .is_some_and(|s| s.read(cx).settings.pane_actions_first);
+                rows.push(actions_side_row(first));
+            }
             rows.extend(area_rows(Area::PaneBar, cx));
             rows.push(edit_row());
             rows
         }
+    }
+}
+
+/// "Move buttons before the path bar" or "… after the path bar": the side the pane bar's actions
+/// aren't on, they being before Up when `first`.
+fn actions_side_row(first: bool) -> SidebarRow {
+    if first {
+        row(
+            t!("layout.actions_after_path"),
+            LayoutAction::ActionsFirst(false),
+        )
+    } else {
+        row(
+            t!("layout.actions_before_path"),
+            LayoutAction::ActionsFirst(true),
+        )
     }
 }
 
@@ -262,12 +287,12 @@ impl Workspace {
     ) {
         match action {
             LayoutAction::Move { item, to, shown } => {
-                let mut moved = None;
+                let mut said = None;
                 SettingsStore::global(cx).update(cx, |s, cx| {
-                    s.update(|st| moved = layout::move_among(st, item, &shown, to), cx);
+                    s.update(|st| said = layout::shift(st, item, &shown, to), cx);
                 });
-                if let Some((place, count)) = moved {
-                    self.tell(item, layout::moved_text(item, place, count), cx);
+                if let Some(said) = said {
+                    self.tell(item, said, cx);
                 }
             }
             LayoutAction::Hide(item) | LayoutAction::Show(item) => {
@@ -295,6 +320,15 @@ impl Workspace {
                 SettingsStore::global(cx).update(cx, |s, cx| {
                     s.update(|st| _ = layout::move_nav(st, item, place, None), cx);
                 });
+            }
+            LayoutAction::ActionsFirst(first) => {
+                let mut said = None;
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| said = layout::place_actions(st, first), cx);
+                });
+                if let Some(said) = said {
+                    self.tell(Item::Cut, said, cx);
+                }
             }
             LayoutAction::Edit => self.edit_layout(&EditLayout, window, cx),
             // Their rows open a submenu (`sidebar/submenu.rs`).
@@ -416,5 +450,17 @@ mod tests {
             panic!("a move first: {middle:?}");
         };
         assert_eq!(step.shortcut().as_deref(), Some("Shift+Alt+←"));
+        // An action's menu offers the path bar's other side.
+        for (first, label, to) in [
+            (false, "layout.actions_before_path", true),
+            (true, "layout.actions_after_path", false),
+        ] {
+            let (text, action) = actions_side_row(first);
+            assert_eq!(text.to_string(), t!(label));
+            assert!(
+                matches!(action, SidebarAction::Layout(LayoutAction::ActionsFirst(f)) if f == to),
+                "{action:?}"
+            );
+        }
     }
 }

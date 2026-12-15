@@ -239,6 +239,38 @@ fn the_shelf_goes_where_it_is_let_go(cx: &mut TestAppContext) {
     );
 }
 
+/// An action held past the middle of the path box's stand-in takes the actions to its other
+/// side at once, before Up, in the editor's bar and the real one, a line marking where it lands;
+/// let go, they stay there, and back; screen readers hear where.
+#[gpui::test]
+fn an_action_dragged_over_the_path_box_crosses_it(cx: &mut TestAppContext) {
+    let (_ws, view, cx) = open(cx);
+    select_one(cx, &view);
+    edit(cx);
+    let at = hold(cx, "layout-piece-delete", "layout-path");
+    assert!(current(cx).pane_actions_first, "across while held");
+    assert!(drawn(cx, "layout-insertion"), "a line marks where it lands");
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    settle(cx);
+    assert!(current(cx).pane_actions_first);
+    assert!(told(cx, &crate::layout::actions_placed_text(true)));
+    assert!(
+        bounds(cx, "layout-piece-delete").right() < bounds(cx, "layout-path").left(),
+        "the editor's bar draws them before it"
+    );
+    assert!(
+        bounds(cx, "sel-delete").right() < bounds(cx, "up").left(),
+        "and the real one"
+    );
+    drag(cx, "layout-piece-open", "layout-path");
+    assert!(!current(cx).pane_actions_first);
+    assert!(told(cx, &crate::layout::actions_placed_text(false)));
+    assert!(bounds(cx, "layout-path").right() < bounds(cx, "layout-piece-open").left());
+    // What isn't an action stays where it is.
+    drag(cx, "layout-piece-sort", "layout-path");
+    assert!(!current(cx).pane_actions_first);
+}
+
 /// While the editor is open the window under it shows but doesn't act: a click on a file
 /// doesn't select it, and the list's keys don't move in it.
 #[gpui::test]

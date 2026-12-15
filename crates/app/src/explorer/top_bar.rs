@@ -592,8 +592,9 @@ impl Explorer {
 
     // ───────────────────────── Pane row ─────────────────────────
 
-    /// The pane's first row: Up, the path bar, the folder's or the selection's buttons, and the
-    /// view buttons. What the pane is searched for is the search box's (`search_tokens.rs`).
+    /// The pane's first row: Up, the path bar, the folder's or the selection's buttons (before Up
+    /// when they go first), and the view buttons. What the pane is searched for is the search
+    /// box's (`search_tokens.rs`).
     pub(super) fn render_pane_row(
         &mut self,
         window: &Window,
@@ -632,7 +633,14 @@ impl Explorer {
         let held = self.toolbar.focus.is_focused(window);
         self.toolbar
             .begin(held, held && window.last_input_was_keyboard());
-        // Up, the folder's or the selection's actions, the view buttons.
+        // Up, the folder's or the selection's actions, the view buttons, built in the order they
+        // are drawn: the actions come first when they go before Up.
+        let actions = |this: &Self, cx: &mut Context<Self>| match fold.selection {
+            Some(layout) if selecting => this.render_selection_actions(layout, cx),
+            _ => this.render_folder_actions(this.compact_bar(), cx),
+        };
+        let first = self.display.bar.actions_first;
+        let early = first.then(|| actions(self, cx));
         let up = super::ghost_button(
             "up",
             Icon::ArrowUp,
@@ -641,16 +649,19 @@ impl Explorer {
             cx.listener(|this, _: &ClickEvent, w, cx| this.go_up(&GoUp, w, cx)),
         )
         .into_any_element();
-        let info = match fold.selection {
-            Some(layout) if selecting => self.render_selection_actions(layout, cx),
-            _ => self.render_folder_actions(self.compact_bar(), cx),
-        };
+        let info = early.unwrap_or_else(|| actions(self, cx));
         let view = self
             .render_view_controls(&fold, window, cx)
             .into_any_element();
         if self.toolbar.end() {
             window.request_animation_frame();
         }
+        // The actions and the divider that follows them, on their side of the path bar.
+        let segment = [
+            info,
+            super::view::buttons::vertical_divider().into_any_element(),
+        ];
+        let [lead, trail] = crate::layout::around_path(first, segment);
         let this = cx.entity().downgrade();
         // A right click no button of the row takes (Up, the room around it) opens the bar's menu
         // too, so "Edit layout…" is within reach of the whole bar.
@@ -675,6 +686,7 @@ impl Explorer {
             .h(theme::h_ctx())
             .pl(theme::s_8())
             .pr(theme::s_12())
+            .children(lead.into_iter().flatten())
             .child(up)
             .child(
                 div()
@@ -692,8 +704,7 @@ impl Explorer {
                     .children(path_box.as_ref().map(|slot| measure(&slot.path)))
                     .child(path),
             )
-            .child(info)
-            .child(super::view::buttons::vertical_divider())
+            .children(trail.into_iter().flatten())
             .child(view)
             .into_any_element()
     }

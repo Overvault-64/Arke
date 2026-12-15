@@ -215,6 +215,8 @@ enum Target {
     Region(Region),
     /// On a place of the navigation group.
     Nav(NavPlace),
+    /// On the path box's stand-in, which an action dragged past its middle crosses.
+    Path,
     /// On the bin.
     Tray,
 }
@@ -339,6 +341,8 @@ struct Arrangement {
     /// them.
     actions: Vec<Item>,
     tools: Vec<Item>,
+    /// The actions come before Up and the path box (`Settings::pane_actions_first`).
+    actions_first: bool,
     /// What is hidden.
     hidden: Vec<Item>,
 }
@@ -381,6 +385,7 @@ impl Arrangement {
             sections,
             actions: bar(Region::PaneActions),
             tools: bar(Region::PaneTools),
+            actions_first: s.pane_actions_first,
             hidden: Item::ALL
                 .into_iter()
                 .filter(|i| layout::is_hidden(*i, s))
@@ -504,13 +509,14 @@ fn place_tabs(s: &mut Settings, at: TabsAt) -> Option<String> {
     Some(placed_text(&t!("sidebar.tabs"), t!(at.name())))
 }
 
-/// Shift+Alt with an arrow, Home or End on `item`: it moves among the items drawn beside it; a
-/// button of the navigation group past an end goes on to the other place (the sidebar's top row
-/// is before the panes' bars). What screen readers are told.
+/// Shift+Alt with an arrow, Home or End on `item`: it moves among the items drawn beside it
+/// ([`layout::shift`], the actions on to the path box's other side); a button of the navigation
+/// group past an end goes on to the other place (the sidebar's top row is before the panes'
+/// bars). What screen readers are told.
 fn shift(s: &mut Settings, item: Item, to: KeyMove, scene: Scene) -> Option<String> {
     let shown = drawn_among(item, s, scene);
-    if let Some((place, count)) = layout::move_among(s, item, &shown, to) {
-        return Some(layout::moved_text(item, place, count));
+    if let Some(said) = layout::shift(s, item, &shown, to) {
+        return Some(said);
     }
     if item.region() != Region::Nav {
         return None;
@@ -542,7 +548,7 @@ const fn target_region(target: Target) -> Option<Region> {
     match target {
         Target::Item(item) => Some(item.region()),
         Target::Region(region) => Some(region),
-        Target::Nav(_) | Target::Tray => None,
+        Target::Nav(_) | Target::Path | Target::Tray => None,
     }
 }
 
@@ -565,6 +571,7 @@ fn takes(target: Target, item: Item) -> bool {
     match target {
         Target::Tray => hideable(item),
         Target::Nav(_) => nav,
+        Target::Path => item.region() == Region::PaneActions,
         Target::Region(region) => item.region() == region,
         Target::Item(other) => item.region() == other.region(),
     }
@@ -572,8 +579,8 @@ fn takes(target: Target, item: Item) -> bool {
 
 /// `item` is let go on `target`: to the bin it is hidden, a button of the navigation group goes
 /// to the place it was let go on (before the button it was let go on); an item dragged in its
-/// region is where the drag left it. What screen readers are told, or `None` when nothing
-/// changed.
+/// region, or an action on the path box, is where the drag left it. What screen readers are
+/// told, or `None` when nothing changed.
 fn land(s: &mut Settings, target: Target, item: Item, scene: Scene) -> Option<String> {
     let nav = item.region() == Region::Nav && item.orderable();
     if nav && on_pane_bar(target) {
@@ -588,6 +595,10 @@ fn land(s: &mut Settings, target: Target, item: Item, scene: Scene) -> Option<St
             Some(layout::hidden_text(item, true))
         }
         Target::Nav(place) if nav => place_nav(s, item, place, None),
+        // On the side the drag left them ([`over_path`]): say which.
+        Target::Path if takes(target, item) => {
+            Some(layout::actions_placed_text(s.pane_actions_first))
+        }
         Target::Item(other)
             if nav
                 && other.region() == Region::Nav
@@ -670,6 +681,34 @@ fn over_slot(
             },
             cx,
         );
+    });
+}
+
+/// An action dragged over the path box's stand-in (`bounds`): once the pointer is past its
+/// middle in the direction the actions would go, they go on to its other side, as
+/// [`over_slot`] has an item take another's place. The stand-in then slides away from the
+/// pointer, so it doesn't pass them back.
+fn over_path(
+    bounds: Bounds<Pixels>,
+    e: &DragMoveEvent<DraggedPiece>,
+    reorder: &Reorder<Item>,
+    cx: &mut App,
+) {
+    let at = e.event.position;
+    if e.drag(cx).item.region() != Region::PaneActions || !bounds.contains(&at) {
+        return;
+    }
+    let Some(store) = SettingsStore::try_global(cx) else {
+        return;
+    };
+    let first = store.read(cx).settings.pane_actions_first;
+    let middle = bounds.center().x;
+    if (first && at.x < middle) || (!first && at.x > middle) {
+        return;
+    }
+    reorder.moving();
+    store.update(cx, |store, cx| {
+        store.update(|s| _ = layout::place_actions(s, !first), cx);
     });
 }
 
@@ -1624,12 +1663,14 @@ impl Paint {
 
     /// The editor's own pane bar over the active pane's, laid out as the pane's: the navigation
     /// group's buttons put there (with "Drop here" while one is dragged and none are), Up and
-    /// the path box as faded stand-ins, then every one of its buttons in the order arranged (as
-    /// `scene` shows the bar), the actions, a divider, the view tools, hidden ones faded. It
-    /// wraps under the bar when the pane is too narrow. Each segment takes a button let go on
-    /// it.
+    /// the path box as faded stand-ins, and every one of its buttons in the order arranged (as
+    /// `scene` shows the bar): the actions and a divider, after the path box or before Up, then
+    /// the view tools, hidden ones faded. It wraps under the bar when the pane is too narrow.
+    /// Each segment takes a button let go on it; an action dragged over the path box crosses it
+    /// ([`over_path`]).
     fn pane_bar(&self, arrangement: &Arrangement, cx: &Context<Workspace>) -> Option<AnyElement> {
         let area = Self::bar_area(*self.drawn.get(&Mark::PaneBar)?);
+        let reorder = Rc::clone(&self.reorder);
         let label: SharedString = t!("layout.place_pane_bar").into();
         let at = self.tag_at(&label, area);
         let tiles = |id: &'static str, name: SharedString, target: Target, items: &[Item]| {
@@ -1658,6 +1699,17 @@ impl Paint {
             )
             .when(arrangement.nav_pane.is_empty(), |d| d.child(drop_slot()))
         });
+        let actions = [
+            tiles(
+                "layout-region-actions",
+                t!("layout.region_actions").into(),
+                Target::Region(Region::PaneActions),
+                &arrangement.actions,
+            )
+            .into_any_element(),
+            bar_divider().into_any_element(),
+        ];
+        let [lead, trail] = layout::around_path(arrangement.actions_first, actions);
         let el = bar_frame("layout-pane-bar", area)
             // Its height, which the pane's bar under it makes room for (`marks::bar_room`).
             .child(
@@ -1671,14 +1723,19 @@ impl Paint {
                 .size_full(),
             )
             .children(nav)
-            .child(bar_lead())
-            .child(tiles(
-                "layout-region-actions",
-                t!("layout.region_actions").into(),
-                Target::Region(Region::PaneActions),
-                &arrangement.actions,
+            .children(lead.into_iter().flatten())
+            .child(bar_lead(
+                target_box(
+                    "layout-path",
+                    t!("layout.path_box").into(),
+                    Target::Path,
+                    cx,
+                )
+                .on_drag_move(move |e: &DragMoveEvent<DraggedPiece>, _, cx| {
+                    over_path(e.bounds, e, &reorder, cx);
+                }),
             ))
-            .child(bar_divider())
+            .children(trail.into_iter().flatten())
             .child(tiles(
                 "layout-region-tools",
                 t!("layout.region_tools").into(),
@@ -1712,14 +1769,19 @@ impl Paint {
                         .when_some(tag, |d, tag| d.child(badge(tag)))
                 }))
         };
+        let actions = [
+            tiles(&arrangement.actions).into_any_element(),
+            bar_divider().into_any_element(),
+        ];
+        let [lead, trail] = layout::around_path(arrangement.actions_first, actions);
         Some(
             bar_frame("layout-pane-bar-other", area)
                 .when(!arrangement.nav_pane.is_empty(), |d| {
                     d.child(tiles(&arrangement.nav_pane))
                 })
-                .child(bar_lead())
-                .child(tiles(&arrangement.actions))
-                .child(bar_divider())
+                .children(lead.into_iter().flatten())
+                .child(bar_lead(div()))
+                .children(trail.into_iter().flatten())
                 .child(tiles(&arrangement.tools))
                 .into_any_element(),
         )
@@ -1759,11 +1821,10 @@ fn drop_slot() -> Div {
         )
 }
 
-/// Up and the path box as the editor's bar shows them: faded stand-ins in their places, which
-/// don't move.
-fn bar_lead() -> Div {
-    div()
-        .flex()
+/// Up and the path box as the editor's bar shows them, in `el`: faded stand-ins in their places,
+/// which don't move.
+fn bar_lead<E: ParentElement + Styled>(el: E) -> E {
+    el.flex()
         .flex_1()
         .min_w(theme::scaled_px(80.))
         .items_center()
@@ -2540,6 +2601,15 @@ mod tests {
             land(&mut s, Target::Item(Item::Home), Item::Refresh, all),
             None
         );
+        // The path box takes an action where the drag left the actions, and nothing else.
+        s.pane_actions_first = true;
+        assert_eq!(
+            land(&mut s, Target::Path, Item::Cut, all),
+            Some(layout::actions_placed_text(true))
+        );
+        assert!(s.pane_actions_first);
+        assert_eq!(land(&mut s, Target::Path, Item::Sort, all), None);
+        assert_eq!(land(&mut s, Target::Path, Item::Back, all), None);
     }
 
     /// The tabs' place is one choice of three: from the sidebar straight into the title bar
@@ -2581,6 +2651,9 @@ mod tests {
             shift(&mut s, Item::Cut, KeyMove::Earlier, all),
             Some(layout::moved_text(Item::Cut, 3, 8))
         );
+        // The first action, facing the path box, takes the actions on to before Up.
+        assert!(shift(&mut s, Item::Paste, KeyMove::Earlier, all).is_some());
+        assert!(s.pane_actions_first);
         assert_eq!(shift(&mut s, Item::Paste, KeyMove::Earlier, all), None);
         // Forward before Back in the sidebar's top row.
         assert!(shift(&mut s, Item::Forward, KeyMove::Earlier, all).is_some());

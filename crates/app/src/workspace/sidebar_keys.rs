@@ -592,16 +592,16 @@ impl Workspace {
         // on its heading, and screen readers are told where it went ("Network, 3 of 5").
         if let Some(section) = row.section {
             let shown = super::arrange::sidebar_shown(cx);
-            let mut moved = None;
+            let mut said = None;
             SettingsStore::global(cx).update(cx, |s, cx| {
                 s.update(
-                    |st| moved = crate::layout::move_among(st, section, &shown, to),
+                    |st| said = crate::layout::shift(st, section, &shown, to),
                     cx,
                 );
             });
-            if let Some((place, count)) = moved {
+            if let Some(said) = said {
                 let keys = &self.sidebar.read(cx).keys;
-                keys.tell(crate::layout::moved_text(section, place, count));
+                keys.tell(said);
                 keys.reveal.set(true);
                 self.sidebar.update(cx, |_, cx| cx.notify());
                 cx.notify();

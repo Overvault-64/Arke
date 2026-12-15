@@ -272,8 +272,9 @@ impl Explorer {
     }
 
     /// Shift+Alt with Left, Right, Home or End on the pane bar's button `id`: it moves among the
-    /// buttons of its segment drawn now, the keyboard stays on it, and screen readers are told
-    /// where it went. `false` for a button that doesn't move (Up, the navigation group, "⋯").
+    /// buttons of its segment drawn now (the actions on to the path bar's other side past the end
+    /// facing it, `layout::shift`), the keyboard stays on it, and screen readers are told where
+    /// it went. `false` for a button that doesn't move (Up, the navigation group, "⋯").
     pub(super) fn move_bar_button(
         &mut self,
         id: &'static str,
@@ -284,15 +285,12 @@ impl Explorer {
             return false;
         };
         let shown = self.bar_shown(item.region());
-        let mut moved = None;
+        let mut said = None;
         SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(
-                |st| moved = crate::layout::move_among(st, item, &shown, to),
-                cx,
-            );
+            s.update(|st| said = crate::layout::shift(st, item, &shown, to), cx);
         });
-        if let Some((place, count)) = moved {
-            self.tell_bar(crate::layout::moved_text(item, place, count), cx);
+        if let Some(said) = said {
+            self.tell_bar(said, cx);
         }
         true
     }
