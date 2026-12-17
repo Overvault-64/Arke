@@ -5306,6 +5306,7 @@ sidebar.recent_folders:
   ko: "최근 폴더"
   th: "โฟลเดอร์ล่าสุด"
   vi: "Thư mục gần đây"
+  it: Cartelle recenti
   pl: "Ostatnie foldery"
   uk: "Недавні папки"
   sk: "Posledné priečinky"
@@ -5323,6 +5324,7 @@ sidebar.forget_recent_folder:
   ko: "최근 폴더에서 제거"
   th: "นำออกจากโฟลเดอร์ล่าสุด"
   vi: "Loại bỏ khỏi thư mục gần đây"
+  it: Rimuovi dalle cartelle recenti
   pl: "Usuń z ostatnich folderów"
   uk: "Вилучити з недавніх папок"
   sk: "Odstrániť z posledných priečinkov"

@@ -3258,6 +3258,7 @@ settings.middle_release:
   ko: "가운데 버튼을 놓을 때 실행"
   th: "ทำงานเมื่อปล่อยปุ่มกลาง"
   vi: "Thực hiện khi nhả nút chuột giữa"
+  it: Agisci al rilascio del pulsante centrale
   pl: "Działaj po zwolnieniu środkowego przycisku"
   uk: "Виконувати дію після відпускання середньої кнопки"
   sk: "Vykonať akciu pri uvoľnení stredného tlačidla"
@@ -3275,6 +3276,7 @@ settings.title_suffix:
   ko: "창 제목에 Arke 표시"
   th: "แสดง Arke ในชื่อหน้าต่าง"
   vi: "Hiển thị Arke trong tiêu đề cửa sổ"
+  it: Mostra Arke nei titoli delle finestre
   pl: "Pokazuj Arke w tytułach okien"
   uk: "Показувати Arke в заголовках вікон"
   sk: "Zobrazovať Arke v názvoch okien"
@@ -9025,6 +9027,7 @@ settings.sidebar_recent:
   ko: "사이드바에 최근 폴더 표시"
   th: "โฟลเดอร์ล่าสุดในแถบด้านข้าง"
   vi: "Thư mục gần đây trong thanh bên"
+  it: Cartelle recenti nella barra laterale
   pl: "Ostatnie foldery na pasku bocznym"
   uk: "Недавні папки на бічній панелі"
   sk: "Posledné priečinky na bočnom paneli"
@@ -9042,6 +9045,7 @@ settings.sidebar_recent_count:
   ko: "표시할 최근 폴더 수"
   th: "จำนวนโฟลเดอร์ล่าสุดที่แสดง"
   vi: "Số thư mục gần đây hiển thị"
+  it: Cartelle recenti visualizzate
   pl: "Liczba wyświetlanych ostatnich folderów"
   uk: "Кількість недавніх папок"
   sk: "Počet zobrazených posledných priečinkov"
