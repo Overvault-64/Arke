@@ -3872,6 +3872,7 @@ layout.actions_before_path:
   ko: "버튼을 경로 표시줄 앞으로 이동"
   th: "ย้ายปุ่มไปไว้หน้าแถบพาธ"
   vi: "Di chuyển các nút lên trước thanh đường dẫn"
+  it: Sposta i pulsanti prima della barra del percorso
   pl: "Przenieś przyciski przed pasek ścieżki"
   uk: "Перемістити кнопки перед рядком шляху"
 layout.actions_after_path:
@@ -3887,6 +3888,7 @@ layout.actions_after_path:
   ko: "버튼을 경로 표시줄 뒤로 이동"
   th: "ย้ายปุ่มไปไว้หลังแถบพาธ"
   vi: "Di chuyển các nút ra sau thanh đường dẫn"
+  it: Sposta i pulsanti dopo la barra del percorso
   pl: "Przenieś przyciski za pasek ścieżki"
   uk: "Перемістити кнопки після рядка шляху"
 layout.place_before_path:
@@ -3902,6 +3904,7 @@ layout.place_before_path:
   ko: "경로 표시줄 앞"
   th: "หน้าแถบพาธ"
   vi: "Trước thanh đường dẫn"
+  it: Prima della barra del percorso
   pl: "Przed paskiem ścieżki"
   uk: "Перед рядком шляху"
 layout.place_after_path:
@@ -3917,6 +3920,7 @@ layout.place_after_path:
   ko: "경로 표시줄 뒤"
   th: "หลังแถบพาธ"
   vi: "Sau thanh đường dẫn"
+  it: Dopo la barra del percorso
   pl: "Za paskiem ścieżki"
   uk: "Після рядка шляху"
 layout.moved:
@@ -3980,6 +3984,7 @@ sidebar.recent_folders:
   ko: "최근 폴더"
   th: "โฟลเดอร์ล่าสุด"
   vi: "Thư mục gần đây"
+  it: Cartelle recenti
   pl: "Ostatnie foldery"
   uk: "Недавні папки"
 sidebar.forget_recent_folder:
@@ -3995,5 +4000,6 @@ sidebar.forget_recent_folder:
   ko: "최근 폴더에서 제거"
   th: "นำออกจากโฟลเดอร์ล่าสุด"
   vi: "Loại bỏ khỏi thư mục gần đây"
+  it: Rimuovi dalle cartelle recenti
   pl: "Usuń z ostatnich folderów"
   uk: "Вилучити з недавніх папок"
