@@ -766,6 +766,13 @@ pub(super) static ROWS: &[Row] = &[
     .sub()
     .holds(on_off!(point_to_select)),
     Row::new(
+        (P::Browsing, G::Clicking, 24),
+        "middle-release",
+        "settings.middle_release",
+        files::middle_release,
+    )
+    .holds(on_off!(middle_release)),
+    Row::new(
         (P::Browsing, G::Clicking, 30),
         "show-checkboxes",
         "settings.checkboxes",
@@ -991,7 +998,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.tabs",
         tabs_sidebar::tab_layout,
     )
-    .words(&["vertical", "horizontal", "top", "side"])
+    .words(&["vertical", "horizontal", "top", "side", "off"])
     .holds(plain!(tab_layout, |s| label_of(
         &tabs_sidebar::tab_layout_options(),
         &s.tab_layout
@@ -1012,6 +1019,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.one_tab_per_folder",
         tabs_sidebar::one_tab_per_folder,
     )
+    .when(|p| p.s.tabs_enabled())
     .holds(on_off!(one_tab_per_folder)),
     Row::new(
         (P::TabsWindows, G::Tabs, 30),
@@ -1030,6 +1038,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.last_tab",
         tabs_sidebar::last_tab,
     )
+    .when(|p| p.s.tabs_enabled())
     .holds(plain!(last_tab, |s| label_of(
         &tabs_sidebar::last_tab_options(s.home_on()),
         &s.last_tab
@@ -1051,7 +1060,15 @@ pub(super) static ROWS: &[Row] = &[
         "settings.single_window",
         startup::single_window,
     )
+    .when(|p| p.s.tabs_enabled())
     .holds(on_off!(single_window)),
+    Row::new(
+        (P::TabsWindows, G::Windows, 30),
+        "title-suffix",
+        "settings.title_suffix",
+        files::title_suffix,
+    )
+    .holds(on_off!(title_suffix)),
     // Sidebar and Home.
     Row::new(
         (P::SidebarHome, G::Sidebar, 10),

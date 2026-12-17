@@ -167,6 +167,7 @@ impl Workspace {
                 None => {}
             }
         }
+        self.arrange_windows(window, cx);
         ids
     }
 
@@ -208,7 +209,7 @@ impl Workspace {
                 return;
             }
             let others = last.last_windows();
-            let single_window = store.settings.single_window;
+            let single_window = store.settings.use_single_window();
             if others.is_empty() {
                 return;
             }
@@ -293,7 +294,7 @@ impl Workspace {
         // Opened on a folder, it takes the window used last in single window mode only; else the
         // first in the taskbar (`start_from_settings`).
         let takes_tabs = start == crate::settings::StartLocation::LastSession
-            && (startup == Startup::Default || settings.single_window);
+            && (startup == Startup::Default || settings.use_single_window());
         let windows = last.last_windows();
         let took = if startup == Startup::Default {
             crate::settings::SessionWindow::first_in_taskbar(&windows)

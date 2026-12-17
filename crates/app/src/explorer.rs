@@ -1287,6 +1287,7 @@ pub(crate) struct Explorer {
     delta_merge: Option<DeltaMerge>,
     _event_loop: Task<()>,
     _subscriptions: Vec<Subscription>,
+    window_events: Vec<Subscription>,
 }
 
 /// The display settings a pane follows, as of the last settings change: what the list shows
@@ -1458,7 +1459,6 @@ impl Explorer {
             Self::start_services(&services, &start_path, cx);
 
         let path_input = cx.new(|cx| TextInput::new(t!("path.placeholder").to_string(), cx));
-        let input_focus = path_input.read(cx).focus_handle(cx);
         let filter_input = cx.new(|cx| TextInput::new(t!("filter.placeholder").to_string(), cx));
         // Thumbnail and system icon cache is shared app-wide; repaint when new images load.
         let media = MediaStore::global(&services, cx);
@@ -1468,25 +1468,11 @@ impl Explorer {
             cx.new(|cx| preview::PreviewPane::new(services.clone(), events_tx.clone(), cx));
         let mut subscriptions = vec![
             cx.subscribe_in(&preview, window, Self::on_preview_event),
+            cx.subscribe_in(&path_input, window, Self::on_path_event),
+            cx.subscribe_in(&filter_input, window, Self::on_filter_event),
             cx.observe(&media, |_, _, cx| cx.notify()),
             cx.observe(&settings, Self::on_settings_changed),
             cx.observe(&folder_views, Self::on_folder_views_changed),
-            cx.subscribe_in(&path_input, window, Self::on_path_event),
-            cx.on_blur(&input_focus, window, |this, _window, cx| {
-                if this.path_bar.editing {
-                    this.path_bar.editing = false;
-                    this.clear_suggestions();
-                    cx.notify();
-                }
-            }),
-            cx.subscribe_in(&filter_input, window, Self::on_filter_event),
-            // Quick Look is a transient overlay: switching to another window closes it, so it's
-            // never found still open (and taking over clicks) on return.
-            cx.observe_window_activation(window, |this, window, cx| {
-                if !window.is_window_active() {
-                    this.close_quick_look(cx);
-                }
-            }),
         ];
         // The rest of the shared state the list draws from: the progress center (start, finish,
         // the periodic poll: the top bar's ring and overlay), Undo and Redo, the items cut to the
@@ -1499,12 +1485,7 @@ impl Explorer {
 
         let list_focus = cx.focus_handle();
         window.focus(&list_focus, cx);
-        // A composition in the list ends with its keyboard (a click elsewhere).
-        subscriptions.push(cx.on_blur(&list_focus, window, |this, _window, cx| {
-            if this.list_ime.clear() {
-                cx.notify();
-            }
-        }));
+
         let grid_bench = bench
             .as_ref()
             .is_some_and(|b| b.mode() == crate::bench::BenchMode::ScrollGrid);
@@ -1579,7 +1560,7 @@ impl Explorer {
             sort_options: sortopts::SortOptions::new(),
             tree: tree::Tree::new(settings.read(cx).settings.details_tree),
             media,
-            owner: Self::owner_from(window),
+            owner: None,
             renaming: None,
             rename_in_flight: None,
             context_menu: menu::Menus::default(),
@@ -1641,9 +1622,37 @@ impl Explorer {
             delta_merge: None,
             _event_loop: event_loop,
             _subscriptions: subscriptions,
+            window_events: Vec::new(),
         };
+        this.bind_window(window, cx);
         this.navigate(start_path, NavKind::New, cx);
         this
+    }
+
+    /// A live pane keeps its listing, selection and history when its window changes.
+    pub(crate) fn bind_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.owner = Self::owner_from(window);
+        let input = &self.path_bar.input;
+        let focus = input.read(cx).focus_handle(cx);
+        self.window_events = vec![
+            cx.on_blur(&focus, window, |this, _, cx| {
+                if this.path_bar.editing {
+                    this.path_bar.editing = false;
+                    this.clear_suggestions();
+                    cx.notify();
+                }
+            }),
+            cx.observe_window_activation(window, |this, window, cx| {
+                if !window.is_window_active() {
+                    this.close_quick_look(cx);
+                }
+            }),
+            cx.on_blur(&self.list_focus, window, |this, _, cx| {
+                if this.list_ime.clear() {
+                    cx.notify();
+                }
+            }),
+        ];
     }
 
     /// Starts background services and the foreground task that receives their results. The pane

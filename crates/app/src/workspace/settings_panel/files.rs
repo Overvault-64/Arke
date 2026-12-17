@@ -124,6 +124,22 @@ fn thumbnail_controls(s: &Settings, cx: &mut Context<SettingsPanel>) -> AnyEleme
 
 // Browsing › Clicking and navigating.
 on_off_row!(
+    middle_release,
+    Icon::ArrowRight,
+    t!("settings.middle_release"),
+    None,
+    "middle-release",
+    middle_release
+);
+on_off_row!(
+    title_suffix,
+    Icon::Window,
+    t!("settings.title_suffix"),
+    None,
+    "title-suffix",
+    title_suffix
+);
+on_off_row!(
     single_click,
     Icon::ArrowRight,
     t!("settings.single_click"),

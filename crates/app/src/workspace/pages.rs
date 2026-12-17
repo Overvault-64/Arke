@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use gpui::prelude::*;
 use gpui::{App, Context, EntityId, Window, div};
 
-use super::Workspace;
+use super::{SettingsStore, Workspace};
 use crate::assets::Icon;
 use crate::explorer::PageClosed;
 use crate::theme;
@@ -496,6 +496,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if matches!(kind, PageKind::Settings)
+            && !SettingsStore::global(cx).read(cx).settings.tabs_enabled()
+        {
+            self.settings_window(activate, window, cx);
+            return;
+        }
         if activate {
             match kind {
                 PageKind::Home => self.open_home_fresh(true, true, window, cx),
@@ -595,14 +601,23 @@ impl Workspace {
                     || self.welcome_open()
             })
             .map(|(title, _)| title);
-        if let Some(page) = page {
-            return format!("{page} - Arke");
+        let title = page.or_else(|| {
+            let explorer = view.read(cx);
+            explorer
+                .display_path()
+                .map(|_| explorer.tab_title().to_string())
+        });
+        let Some(title) = title.filter(|s| !s.is_empty()) else {
+            return "Arke".into();
+        };
+        Self::title_with_suffix(title, cx)
+    }
+
+    pub(super) fn title_with_suffix(mut title: String, cx: &App) -> String {
+        if SettingsStore::try_global(cx).is_none_or(|s| s.read(cx).settings.title_suffix) {
+            title.push_str(" - Arke");
         }
-        let explorer = view.read(cx);
-        match explorer.display_path() {
-            Some(_) => format!("{} - Arke", explorer.tab_title()),
-            None => "Arke".into(),
-        }
+        title
     }
 
     pub(super) fn sync_window_title(&mut self, window: &mut Window, cx: &App) {

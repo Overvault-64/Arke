@@ -260,7 +260,9 @@ fn settings_summary(s: &Settings) -> String {
 fn shell_integration(s: &Settings, with_registry: bool) -> String {
     let mut out = format!(
         "- open folders in Arke {}, Win+E too {}, single window {}\n",
-        s.open_folders_in_arke, s.win_e_opens_arke, s.single_window
+        s.open_folders_in_arke,
+        s.win_e_opens_arke,
+        s.use_single_window()
     );
     if with_registry {
         for line in crate::platform::takeover::describe_registration() {

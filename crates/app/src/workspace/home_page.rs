@@ -18,10 +18,10 @@ use crate::settings::SettingsStore;
 use crate::theme;
 
 pub(super) struct HomeView {
-    view: Entity<HomePage>,
+    pub(super) view: Entity<HomePage>,
     /// Tab that owns the page.
     pub(super) owner: super::pages::Owner,
-    _events: Subscription,
+    pub(super) events: Subscription,
 }
 
 /// Whether there is a Home (`Settings::home_on`).
@@ -113,9 +113,9 @@ impl super::sidebar::Sidebar {
             // Middle click opens it in a new tab behind.
             .on_mouse_down(
                 gpui::MouseButton::Middle,
-                self.on_window(|this, e: &gpui::MouseDownEvent, window, cx| {
+                crate::press_guard::middle(self.on_window(|this, e: &gpui::MouseDownEvent, window, cx| {
                     this.open_page_in_background(super::pages::PageKind::Home, e.modifiers.control, window, cx);
-                }),
+                })),
             )
             .on_mouse_down(
                 gpui::MouseButton::Right,
@@ -367,7 +367,7 @@ impl Workspace {
         self.pages.homes.push(HomeView {
             view,
             owner,
-            _events: events,
+            events,
         });
         self.focus_active(window, cx);
         cx.notify();
@@ -379,7 +379,7 @@ impl Workspace {
         }
     }
 
-    fn on_home_event(
+    pub(super) fn on_home_event(
         &mut self,
         home: &Entity<HomePage>,
         event: &HomeEvent,

@@ -136,7 +136,7 @@ fn on_long_press(hold: &Cell<Option<Hold>>, e: &LongPressEvent, window: &mut Win
 
 /// Whether a finger `moved` this far from where it was held counts as a drag: the system's drag
 /// rectangle, as for the mouse.
-fn past_threshold(moved: Point<Pixels>, cx: &App) -> bool {
+pub(crate) fn past_threshold(moved: Point<Pixels>, cx: &App) -> bool {
     let threshold = cx.drag_threshold();
     moved.x.abs() > threshold.width || moved.y.abs() > threshold.height
 }

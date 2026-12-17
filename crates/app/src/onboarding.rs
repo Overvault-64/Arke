@@ -295,6 +295,7 @@ impl Item {
             Self::DecimalSizes(false) => t!("settings.size_units_binary"),
             Self::Tabs(TabLayout::Horizontal) => t!("settings.tabs_top"),
             Self::Tabs(TabLayout::Vertical) => t!("settings.tabs_side"),
+            Self::Tabs(TabLayout::Off) => t!("onboarding.off"),
             Self::NewTab(NewTabAction::GoToFolder) => t!("settings.new_tab_box"),
             Self::NewTab(NewTabAction::Home) => t!("settings.new_tab_home"),
             Self::NewTab(NewTabAction::CurrentFolder) => t!("settings.new_tab_here"),

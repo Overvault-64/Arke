@@ -6,7 +6,7 @@ use super::*;
 use crate::instance::OpenRequest;
 use crate::session_state::SessionState;
 use crate::settings::{
-    Session, SessionTab, SessionWindow, SettingsStore, StartLocation, WindowPlace,
+    Session, SessionTab, SessionWindow, SettingsStore, StartLocation, TabLayout, WindowPlace,
 };
 
 fn p(path: &str) -> PathBuf {
@@ -194,6 +194,165 @@ fn saved_window(paths: &[&str], place: Option<WindowPlace>) -> SessionWindow {
         place,
         taskbar: None,
     }
+}
+
+#[gpui::test]
+fn disabling_tabs_keeps_the_live_views_and_routes_new_tabs_to_windows(cx: &mut TestAppContext) {
+    let fs = fake_fs();
+    let (ws, vcx) = setup_workspace(cx, Arc::clone(&fs), r"C:\a");
+    let a = ws.update(vcx, |ws, _| ws.active_view().clone());
+    wait_until(vcx, &a, "a", loaded(r"C:\a"));
+    ws.update_in(vcx, |ws, window, cx| {
+        ws.open_tab(p(r"C:\b"), 1, true, window, cx);
+    });
+    let b = ws.update(vcx, |ws, _| ws.active_view().clone());
+    wait_until(vcx, &b, "b", loaded(r"C:\b"));
+    let cx = &mut vcx.cx;
+    settings(cx, |s| s.tab_layout = TabLayout::Off);
+    settle(cx);
+    let first = window_on(cx, r"C:\a");
+    let second = window_on(cx, r"C:\b");
+    cx.update(|cx| {
+        assert_eq!(first.read(cx).unwrap().active_view(), &a);
+        assert_eq!(second.read(cx).unwrap().active_view(), &b);
+    });
+    first
+        .update(cx, |ws, window, cx| {
+            ws.open_tab(p(r"C:\c"), 1, false, window, cx);
+        })
+        .unwrap();
+    settle(cx);
+    assert_eq!(active_tab(first, cx), Some(p(r"C:\a")));
+    assert_eq!(workspaces(cx).len(), 3);
+    let services = services(&fs);
+    assert!(cx.update(|cx| crate::open_request::handle_open(
+        cx,
+        &services,
+        request(Some(r"C:\d"), false),
+        Instant::now()
+    )));
+    settle(cx);
+    assert_eq!(workspaces(cx).len(), 4);
+    for window in workspaces(cx) {
+        assert_eq!(tabs_of(window, cx).len(), 1);
+    }
+    settings(cx, |s| s.tab_layout = TabLayout::Vertical);
+    settle(cx);
+    assert_eq!(workspaces(cx).len(), 4);
+}
+
+#[gpui::test]
+fn tabs_off_restores_each_tab_with_both_sides_of_a_split(cx: &mut TestAppContext) {
+    no_window_yet(cx);
+    let mut saved = saved_window(&[r"C:\a", r"C:\b"], None);
+    saved.session.tabs[1].panes.push(p(r"C:\c"));
+    last_session(cx, |s| s.session_windows = vec![saved]);
+    settings(cx, |s| {
+        s.start_location = StartLocation::LastSession;
+        s.tab_layout = TabLayout::Off;
+    });
+    let services = services(&fake_fs());
+    assert!(cx.update(|cx| crate::app_windows::open_explorer(
+        cx,
+        &services,
+        None,
+        None,
+        Instant::now()
+    )));
+    settle(cx);
+    assert_eq!(workspaces(cx).len(), 2);
+    let split = window_on(cx, r"C:\b");
+    assert_eq!(
+        cx.update(|cx| split.read(cx).unwrap().pane_views().len()),
+        2
+    );
+}
+
+#[gpui::test]
+fn settings_has_one_window_outside_the_folder_session(cx: &mut TestAppContext) {
+    let fs = fake_fs();
+    let (ws, vcx) = setup_workspace(cx, fs, r"C:\a");
+    let a = ws.update(vcx, |ws, _| ws.active_view().clone());
+    wait_until(vcx, &a, "a", loaded(r"C:\a"));
+    let before = vcx.cx.windows().len();
+    vcx.dispatch_action(crate::workspace::OpenSettings);
+    vcx.run_until_parked();
+    assert_eq!(vcx.cx.windows().len(), before);
+    assert_eq!(ws.update(vcx, |ws, _| ws.tab_views().count()), 2);
+    let full_nav = vcx.debug_bounds("settings-nav").unwrap().size.width;
+
+    settings(&mut vcx.cx, |s| s.tab_layout = TabLayout::Off);
+    vcx.run_until_parked();
+    assert_eq!(vcx.cx.windows().len(), before + 1);
+    assert_eq!(ws.update(vcx, |ws, _| ws.tab_views().count()), 1);
+    vcx.dispatch_action(crate::workspace::OpenSettings);
+    vcx.run_until_parked();
+    assert_eq!(vcx.cx.windows().len(), before + 1);
+    assert_eq!(workspaces(&vcx.cx).len(), 1);
+    // Its paper keeps the gap before it that the sidebar's column leaves in a file window.
+    let own = vcx
+        .cx
+        .windows()
+        .into_iter()
+        .find(|w| w.downcast::<Workspace>().is_none())
+        .expect("the Settings window");
+    let mut own = gpui::VisualTestContext::from_window(own, &vcx.cx);
+    own.run_until_parked();
+    own.update(|window, cx| {
+        let size = gpui::size(crate::theme::scaled_px(880.), crate::theme::scaled_px(600.));
+        assert_eq!(window.bounds(), gpui::Bounds::centered(None, size, cx));
+    });
+    let nav = own.debug_bounds("settings-nav").expect("its categories");
+    assert_eq!(nav.left(), crate::theme::paper_gap());
+    assert_eq!(nav.size.width, full_nav);
+    own.simulate_resize(gpui::size(gpui::px(720.), gpui::px(480.)));
+    own.run_until_parked();
+    let narrow = own.debug_bounds("settings-nav").unwrap();
+    assert_eq!(narrow.size.width, nav.size.width);
+}
+
+#[gpui::test]
+fn enabling_tabs_returns_the_same_settings_panel_to_its_opener(cx: &mut TestAppContext) {
+    let (ws, vcx) = setup_workspace(cx, fake_fs(), r"C:\a");
+    let a = ws.update(vcx, |ws, _| ws.active_view().clone());
+    wait_until(vcx, &a, "a", loaded(r"C:\a"));
+    vcx.dispatch_action(crate::workspace::OpenSettings);
+    vcx.run_until_parked();
+    let panel = ws.update(vcx, |ws, _| ws.settings_panel_for_test().unwrap());
+    settings(&mut vcx.cx, |s| s.tab_layout = TabLayout::Off);
+    vcx.run_until_parked();
+    assert!(ws.update(vcx, |ws, _| ws.settings_panel_for_test().is_none()));
+    // Another folder window has since taken the foreground.
+    ws.update_in(vcx, |ws, window, cx| {
+        ws.open_tab(p(r"C:\b"), 1, true, window, cx);
+    });
+    let cx = &mut vcx.cx;
+    settle(cx);
+    let first = window_on(cx, r"C:\a");
+    let second = window_on(cx, r"C:\b");
+    cx.update(|cx| crate::session::activated(second.into(), cx));
+    settings(cx, |s| s.tab_layout = TabLayout::Horizontal);
+    settle(cx);
+    assert_eq!(cx.windows().len(), 2);
+    assert_eq!(
+        ws.update(cx, |ws, _| ws.settings_panel_for_test()),
+        Some(panel.clone())
+    );
+    assert_eq!(tabs_of(first, cx).len(), 2);
+    assert_eq!(page_of(first, cx), Some(t!("settings.title").into_owned()));
+
+    // If the opener closes, the remaining window takes the panel instead.
+    settings(cx, |s| s.tab_layout = TabLayout::Off);
+    settle(cx);
+    first.update(cx, |_, win, _| win.remove_window()).unwrap();
+    settle(cx);
+    settings(cx, |s| s.tab_layout = TabLayout::Vertical);
+    settle(cx);
+    assert_eq!(cx.windows().len(), 1);
+    assert_eq!(
+        cx.update(|cx| second.read(cx).unwrap().settings_panel_for_test()),
+        Some(panel)
+    );
 }
 
 /// A folder from another program, a second `arke.exe <folder>` or Win+E while a window is open:

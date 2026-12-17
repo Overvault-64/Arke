@@ -572,9 +572,9 @@ impl Sidebar {
             }))
             .on_mouse_down(
                 MouseButton::Middle,
-                self.on_window(|this, e: &MouseDownEvent, window, cx| {
+                crate::press_guard::middle(self.on_window(|this, e: &MouseDownEvent, window, cx| {
                     this.open_page_in_background(super::super::pages::PageKind::Recycle, e.modifiers.control, window, cx);
-                }),
+                })),
             )
             .on_mouse_down(
                 MouseButton::Right,

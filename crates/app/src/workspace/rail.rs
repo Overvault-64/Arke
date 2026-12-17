@@ -674,7 +674,7 @@ impl Sidebar {
 
     /// The collapsed sidebar.
     pub(super) fn render_rail(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-        let horizontal = Workspace::horizontal_tabs(cx);
+        let horizontal = !Workspace::sidebar_tabs(cx);
         let home_open = self.props.home_open;
         let settings_open = self.props.settings_open;
         let peek = SettingsStore::global(cx).read(cx).settings.sidebar_peek;
@@ -854,14 +854,14 @@ impl Sidebar {
         }))
         .on_mouse_down(
             MouseButton::Middle,
-            self.on_window(|this, e: &MouseDownEvent, window, cx| {
+            crate::press_guard::middle(self.on_window(|this, e: &MouseDownEvent, window, cx| {
                 this.open_page_in_background(
                     super::pages::PageKind::Home,
                     e.modifiers.control,
                     window,
                     cx,
                 );
-            }),
+            })),
         )
         .into_any_element()
     }
@@ -887,14 +887,14 @@ impl Sidebar {
         }))
         .on_mouse_down(
             MouseButton::Middle,
-            self.on_window(|this, e: &MouseDownEvent, window, cx| {
+            crate::press_guard::middle(self.on_window(|this, e: &MouseDownEvent, window, cx| {
                 this.open_page_in_background(
                     super::pages::PageKind::Settings,
                     e.modifiers.control,
                     window,
                     cx,
                 );
-            }),
+            })),
         )
         .into_any_element()
     }
@@ -1006,9 +1006,11 @@ impl Sidebar {
             }))
             .on_mouse_down(
                 MouseButton::Middle,
-                self.on_window(move |this, e: &MouseDownEvent, window, cx| {
-                    this.open_middle_clicked(background.clone(), e.modifiers, window, cx);
-                }),
+                crate::press_guard::middle(self.on_window(
+                    move |this, e: &MouseDownEvent, window, cx| {
+                        this.open_middle_clicked(background.clone(), e.modifiers, window, cx);
+                    },
+                )),
             )
             .into_any_element()
     }
@@ -1147,14 +1149,14 @@ impl Sidebar {
         }))
         .on_mouse_down(
             MouseButton::Middle,
-            self.on_window(|this, e: &MouseDownEvent, window, cx| {
+            crate::press_guard::middle(self.on_window(|this, e: &MouseDownEvent, window, cx| {
                 this.open_page_in_background(
                     super::pages::PageKind::Recycle,
                     e.modifiers.control,
                     window,
                     cx,
                 );
-            }),
+            })),
         )
         .into_any_element()
     }
@@ -1329,6 +1331,7 @@ impl Sidebar {
         let Some(tab) = tabs.rows.get(ix) else {
             return div().into_any_element();
         };
+        let tab_id = tab.id;
         let active = ix == tabs.active;
         let title = tab.titles.get(tab.active_pane).cloned().unwrap_or_default();
         let icon_el = if let Some(page_icon) = tab.page {
@@ -1344,12 +1347,15 @@ impl Sidebar {
             }))
             .on_mouse_down(
                 MouseButton::Middle,
-                self.on_window(move |this, _: &MouseDownEvent, window, cx| {
-                    // Pinned tabs don't close by accident, as in the full sidebar.
-                    if !this.tabs.get(ix).is_some_and(|t| t.pinned) {
-                        this.close_tab(ix, window, cx);
-                    }
-                }),
+                crate::press_guard::middle(self.on_window(
+                    move |this, _: &MouseDownEvent, window, cx| {
+                        // Pinned tabs don't close by accident, as in the full sidebar.
+                        if let Some(ix) = this.tabs.iter().position(|t| t.id == tab_id && !t.pinned)
+                        {
+                            this.close_tab(ix, window, cx);
+                        }
+                    },
+                )),
             )
             .into_any_element()
     }

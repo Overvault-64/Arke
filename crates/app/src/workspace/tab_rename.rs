@@ -34,7 +34,7 @@ impl Workspace {
             return;
         }
         // The box is drawn on the strip or in the full sidebar, so one of them has to show.
-        if !Self::horizontal_tabs(cx)
+        if Self::sidebar_tabs(cx)
             && SettingsStore::global(cx)
                 .read(cx)
                 .settings

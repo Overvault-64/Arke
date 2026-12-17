@@ -320,7 +320,7 @@ pub(crate) fn open_explorer_window(
             pinned,
             place,
             remembered,
-            store.settings.single_window,
+            store.settings.use_single_window(),
             store.loaded,
         )
     };
@@ -491,6 +491,32 @@ pub(crate) fn window_app_id() -> Option<String> {
     }
 }
 
+pub(crate) fn window_options(
+    bounds: WindowBounds,
+    display: Option<gpui::DisplayId>,
+    focus: bool,
+) -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(bounds),
+        titlebar: Some(TitlebarOptions {
+            title: Some("Arke".into()),
+            appears_transparent: true,
+            ..Default::default()
+        }),
+        window_decorations: Some(crate::chrome::DECORATIONS),
+        focus,
+        app_id: window_app_id(),
+        display_id: display,
+        window_min_size: Some(size(theme::scaled_px(720.), theme::scaled_px(480.))),
+        window_background: if theme::mica() {
+            gpui::WindowBackgroundAppearance::MicaBackdrop
+        } else {
+            gpui::WindowBackgroundAppearance::Opaque
+        },
+        ..Default::default()
+    }
+}
+
 fn open_workspace_window(
     cx: &mut App,
     services: &Services,
@@ -510,29 +536,7 @@ fn open_workspace_window(
         WindowBounds::Windowed(Bounds::centered(None, default_window_size(cx), cx))
     });
     let opened = cx.open_window(
-        WindowOptions {
-            window_bounds: Some(window_bounds),
-            // The title bar is drawn by us (the frame's top bar); the system keeps only the border
-            // and snap layouts.
-            titlebar: Some(TitlebarOptions {
-                title: Some("Arke".into()),
-                appears_transparent: true,
-                ..Default::default()
-            }),
-            window_decorations: Some(crate::chrome::DECORATIONS),
-            focus: start.focus,
-            app_id: window_app_id(),
-            display_id: start.display,
-            window_min_size: Some(size(theme::scaled_px(720.), theme::scaled_px(480.))),
-            // Windows 11: Mica shows through the frame (sidebar, top bar); the list is a layer on
-            // top.
-            window_background: if theme::mica() {
-                gpui::WindowBackgroundAppearance::MicaBackdrop
-            } else {
-                gpui::WindowBackgroundAppearance::Opaque
-            },
-            ..Default::default()
-        },
+        window_options(window_bounds, start.display, start.focus),
         move |window, cx| {
             if let Some(hwnd) = crate::shell::window_ref(window) {
                 platform::sys::label_app_window(hwnd);

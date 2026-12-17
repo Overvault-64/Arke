@@ -1978,13 +1978,13 @@ fn crumb_piece(
         }))
         .on_mouse_down(
             gpui::MouseButton::Middle,
-            cx.listener(move |_, e: &MouseDownEvent, _, cx| {
+            crate::press_guard::middle(cx.listener(move |_, e: &MouseDownEvent, _, cx| {
                 cx.stop_propagation();
                 cx.emit(super::ExplorerEvent::OpenInNewTab {
                     path: target.clone(),
                     activate: e.modifiers.control,
                 });
-            }),
+            })),
         )
         .into_any_element()
 }

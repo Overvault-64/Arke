@@ -503,6 +503,7 @@ impl Sidebar {
         let Some(tab) = tabs.rows.get(ix) else {
             return div().into_any_element();
         };
+        let tab_id = tab.id;
         let active = ix == tabs.active;
         let split = tab.is_split();
         let group = SharedString::from(format!("tab-{ix}"));
@@ -588,12 +589,12 @@ impl Sidebar {
             }))
             .on_mouse_down(
                 MouseButton::Middle,
-                self.on_window(move |this, _: &MouseDownEvent, window, cx| {
+                crate::press_guard::middle(self.on_window(move |this, _: &MouseDownEvent, window, cx| {
                     // Pinned tabs don't close by accident; unpin first.
-                    if !this.tabs.get(ix).is_some_and(|t| t.pinned) {
+                    if let Some(ix) = this.tabs.iter().position(|t| t.id == tab_id && !t.pinned) {
                         this.close_tab_with_mouse(ix, window, cx);
                     }
-                }),
+                })),
             )
             .on_mouse_down(
                 MouseButton::Right,

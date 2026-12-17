@@ -2405,6 +2405,36 @@ settings.tabs:
   it: Posizione delle schede
   pl: Położenie kart
   uk: Розташування вкладок
+settings.middle_release:
+  en: "Act on middle button release"
+  zh-TW: "放開滑鼠中鍵時執行動作"
+  zh-CN: "松开鼠标中键时执行操作"
+  de: "Aktion beim Loslassen der mittleren Maustaste ausführen"
+  es: "Actuar al soltar el botón central"
+  pt-BR: "Executar ao soltar o botão do meio"
+  ja: "中ボタンを離したときに実行"
+  ru: "Выполнять действие при отпускании средней кнопки"
+  fr: "Agir au relâchement du bouton central"
+  ko: "가운데 버튼을 놓을 때 실행"
+  th: "ทำงานเมื่อปล่อยปุ่มกลาง"
+  vi: "Thực hiện khi nhả nút chuột giữa"
+  pl: "Działaj po zwolnieniu środkowego przycisku"
+  uk: "Виконувати дію після відпускання середньої кнопки"
+settings.title_suffix:
+  en: "Show Arke in window titles"
+  zh-TW: "在視窗標題顯示 Arke"
+  zh-CN: "在窗口标题中显示 Arke"
+  de: "Arke im Fenstertitel anzeigen"
+  es: "Mostrar Arke en los títulos de ventana"
+  pt-BR: "Mostrar Arke nos títulos das janelas"
+  ja: "ウィンドウタイトルに Arke を表示"
+  ru: "Показывать Arke в заголовках окон"
+  fr: "Afficher Arke dans le titre des fenêtres"
+  ko: "창 제목에 Arke 표시"
+  th: "แสดง Arke ในชื่อหน้าต่าง"
+  vi: "Hiển thị Arke trong tiêu đề cửa sổ"
+  pl: "Pokazuj Arke w tytułach okien"
+  uk: "Показувати Arke в заголовках вікон"
 settings.tabs_side:
   en: Sidebar
   zh-TW: 側邊欄

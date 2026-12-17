@@ -222,6 +222,8 @@ pub(crate) enum TabLayout {
     Vertical,
     /// Tabs on top (browsers, Windows 11 Explorer).
     Horizontal,
+    /// A window per tab, with no tab strip.
+    Off,
 }
 
 /// Where the navigation group (back, forward, refresh, edit layout) is drawn (#707). Not in the
@@ -991,6 +993,8 @@ pub(crate) struct Settings {
     /// Recycle Bin row at the end of the pinned list.
     pub(crate) recycle_pinned: bool,
     pub(crate) tab_layout: TabLayout,
+    pub(crate) middle_release: bool,
+    pub(crate) title_suffix: bool,
     /// Where the tab strip is drawn with the tabs on top (layout edit mode).
     pub(crate) tab_strip_place: TabStripPlace,
     /// Opening a folder in a new tab switches to a tab already showing it instead.
@@ -1376,6 +1380,8 @@ impl Default for Settings {
             quick_access_seen: None,
             recycle_pinned: true,
             tab_layout: TabLayout::default(),
+            middle_release: false,
+            title_suffix: true,
             tab_strip_place: TabStripPlace::default(),
             one_tab_per_folder: true,
             double_click_closes_tab: false,
@@ -1535,6 +1541,14 @@ const NET_PLACES_MAX: usize = 6;
 const NET_PLACES_REMOVED_MAX: usize = 100;
 
 impl Settings {
+    pub(crate) fn tabs_enabled(&self) -> bool {
+        self.tab_layout != TabLayout::Off
+    }
+
+    pub(crate) fn use_single_window(&self) -> bool {
+        self.tabs_enabled() && self.single_window
+    }
+
     /// Default sort from settings.
     pub(crate) fn default_sort(&self) -> SortSpec {
         SortSpec::by(

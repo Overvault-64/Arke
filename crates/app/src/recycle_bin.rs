@@ -741,6 +741,10 @@ impl RecycleBin {
         true
     }
 
+    pub(crate) fn bind_window(&mut self, window: &Window) {
+        self.owner = Explorer::owner_from(window);
+    }
+
     /// The restore or permanent delete running now, from this page or an earlier one.
     fn busy(cx: &App) -> Option<Job> {
         cx.try_global::<Running>()?.0.as_ref().map(|(job, _)| *job)

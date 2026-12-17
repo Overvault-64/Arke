@@ -1114,14 +1114,14 @@ impl HomePage {
                 // Middle click opens the file's folder in a new tab.
                 .on_mouse_down(
                     MouseButton::Middle,
-                    cx.listener(move |_, e: &MouseDownEvent, _, cx| {
+                    crate::press_guard::middle(cx.listener(move |_, e: &MouseDownEvent, _, cx| {
                         if let Some(parent) = parent.clone() {
                             cx.emit(HomeEvent::OpenInNewTab {
                                 path: parent,
                                 activate: e.modifiers.control,
                             });
                         }
-                    }),
+                    })),
                 )
                 .on_mouse_down(
                     MouseButton::Right,
@@ -1191,12 +1191,12 @@ impl HomePage {
         .when_some(new_tab, |el, path| {
             el.on_mouse_down(
                 MouseButton::Middle,
-                cx.listener(move |_, e: &MouseDownEvent, _, cx| {
+                crate::press_guard::middle(cx.listener(move |_, e: &MouseDownEvent, _, cx| {
                     cx.emit(HomeEvent::OpenInNewTab {
                         path: path.clone(),
                         activate: e.modifiers.control,
                     });
-                }),
+                })),
             )
         })
     }

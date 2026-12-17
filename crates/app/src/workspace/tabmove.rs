@@ -466,7 +466,7 @@ impl Workspace {
 
     /// Tab `id` moved to another window: it closes here without going to "Reopen closed tab". The
     /// window closes with its last tab.
-    fn detach_tab(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn detach_tab(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(ix) = self.tabs.iter().position(|t| t.id == id) else {
             return;
         };

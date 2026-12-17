@@ -452,9 +452,19 @@ impl Explorer {
             )
             .on_mouse_down(
                 MouseButton::Middle,
-                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                    this.on_row_middle_down(ix, event.modifiers.control, cx);
-                }),
+                {
+                    let view = cx.weak_entity();
+                    move |event, window, cx| {
+                        if view.upgrade().and_then(|v| v.read(cx).path_at(ix)).is_none() {
+                            return;
+                        }
+                        let activate = event.modifiers.control;
+                        let view = view.clone();
+                        crate::press_guard::middle_action(event, window, cx, move |_, cx| {
+                            let _ = view.update(cx, |this, cx| this.on_row_middle_down(ix, activate, cx));
+                        });
+                    }
+                },
             )
             .on_mouse_down(
                 MouseButton::Right,

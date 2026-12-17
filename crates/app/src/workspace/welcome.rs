@@ -417,6 +417,7 @@ fn density_name(density: Density) -> Cow<'static, str> {
 fn tabs_name(layout: TabLayout) -> Cow<'static, str> {
     match layout {
         TabLayout::Vertical => t!("settings.tabs_side"),
+        TabLayout::Off => t!("onboarding.off"),
         TabLayout::Horizontal => t!("settings.tabs_top"),
     }
 }
@@ -836,8 +837,8 @@ impl WelcomePage {
                 window,
             ),
         ));
-        let options = [TabLayout::Vertical, TabLayout::Horizontal];
-        let labels = [t!("settings.tabs_side"), t!("settings.tabs_top")];
+        let options = [TabLayout::Vertical, TabLayout::Horizontal, TabLayout::Off];
+        let labels = options.map(tabs_name);
         // Picked here, it applies at once like the rest of the look, and the preset's own tab
         // position (File Explorer's tabs on top) gives way to it.
         let page = cx.weak_entity();
@@ -1395,14 +1396,14 @@ fn pin_row(
 
 /// The page, with the tab that shows it.
 pub(super) struct WelcomeView {
-    view: Entity<WelcomePage>,
+    pub(super) view: Entity<WelcomePage>,
     /// Tab that owns the page.
     pub(super) owner: Owner,
     /// It opened over the first tab of a first run: Get started turns that tab into Home.
     in_place: bool,
     /// Where the keyboard was when it was opened by hand (see [`open_guide`]).
     back: Option<FocusHandle>,
-    _events: Subscription,
+    pub(super) events: Subscription,
 }
 
 /// Whether this process already decided about the first run's page (once, in the first window
@@ -1469,13 +1470,13 @@ impl Workspace {
             owner,
             in_place: first_run,
             back,
-            _events: events,
+            events,
         });
         self.focus_active(window, cx);
         cx.notify();
     }
 
-    fn on_welcome_event(
+    pub(super) fn on_welcome_event(
         &mut self,
         _: &Entity<WelcomePage>,
         event: &WelcomeEvent,
@@ -2115,6 +2116,7 @@ fn tabs_preview(layout: TabLayout, (width, height): (f32, f32)) -> gpui::Div {
     let list = paper(c).children((0..4).map(|row| list_row(&[40., 16.], row == 1, c)));
     match layout {
         TabLayout::Vertical => frame.child(side_tabs(c)).child(list),
+        TabLayout::Off => frame.child(list),
         TabLayout::Horizontal => frame.flex_col().child(tab_strip(c)).child(list),
     }
 }

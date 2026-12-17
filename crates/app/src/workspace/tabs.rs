@@ -208,7 +208,10 @@ impl Workspace {
 
     pub(super) fn one_tab_per_folder(cx: &App) -> bool {
         cx.try_global::<crate::settings::GlobalSettings>()
-            .is_some_and(|g| g.0.read(cx).settings.one_tab_per_folder)
+            .is_some_and(|g| {
+                let s = &g.0.read(cx).settings;
+                s.tabs_enabled() && s.one_tab_per_folder
+            })
     }
 
     fn double_click_closes_tab(cx: &App) -> bool {
@@ -277,7 +280,14 @@ impl Workspace {
         // A new tab takes its share again.
         self.release_tab_widths();
         let at = at.clamp(self.pinned_count(), self.tabs.len());
+        let keep = self.tabs[self.active].id;
         self.tabs.insert(at, Tab::new(pane));
+        if self.tabs.len() == 2 && !SettingsStore::global(cx).read(cx).settings.tabs_enabled() {
+            // In front even when asked for in the background, which only a tab strip can show.
+            cx.defer_in(window, move |this, window, cx| {
+                this.separate_tabs(keep, true, window, cx);
+            });
+        }
         if activate {
             self.activate(at, window, cx);
         } else {
@@ -387,8 +397,9 @@ impl Workspace {
             // By default the last tab closes the window, like File Explorer and browsers (#98).
             // The session keeps it, Home included, for the next start. The setting can keep the
             // window and show Home instead (#253, #255).
-            if SettingsStore::global(cx).read(cx).settings.last_tab
-                == crate::settings::LastTabAction::Home
+            let store = SettingsStore::global(cx);
+            let settings = &store.read(cx).settings;
+            if settings.tabs_enabled() && settings.last_tab == crate::settings::LastTabAction::Home
             {
                 // Already on Home: there is nothing left to close.
                 if !self.home_open() {
@@ -506,6 +517,12 @@ impl Workspace {
     fn reopen(&mut self, closed: ClosedTab, window: &mut Window, cx: &mut Context<Self>) {
         // Settings and the Recycle Bin exist once: when one is open in another tab, that tab
         // comes forward instead of a second copy.
+        if matches!(closed.page, Some(ClosedPage::Settings))
+            && !SettingsStore::global(cx).read(cx).settings.tabs_enabled()
+        {
+            self.open_settings(&super::OpenSettings, window, cx);
+            return;
+        }
         let existing = match closed.page {
             Some(ClosedPage::Settings) => self.pages.settings.as_ref().map(|p| p.owner.clone()),
             Some(ClosedPage::Recycle) => self.pages.recycle.as_ref().map(|p| p.owner.clone()),

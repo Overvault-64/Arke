@@ -233,7 +233,7 @@ pub(super) fn sidebar_shown(cx: &App) -> Vec<Item> {
     let Some(store) = SettingsStore::try_global(cx) else {
         return Vec::new();
     };
-    let vertical = !Workspace::horizontal_tabs(cx);
+    let vertical = Workspace::sidebar_tabs(cx);
     let s = &store.read(cx).settings;
     layout::order(Region::Sidebar, s)
         .into_iter()

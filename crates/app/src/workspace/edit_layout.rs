@@ -177,11 +177,12 @@ enum TabsAt {
 impl TabsAt {
     const ALL: [Self; 3] = [Self::Sidebar, Self::TitleBar, Self::OwnRow];
 
-    fn of(s: &Settings) -> Self {
+    fn of(s: &Settings) -> Option<Self> {
         match (s.tab_layout, s.tab_strip_place) {
-            (TabLayout::Vertical, _) => Self::Sidebar,
-            (TabLayout::Horizontal, TabStripPlace::TitleBar) => Self::TitleBar,
-            (TabLayout::Horizontal, TabStripPlace::OwnRow) => Self::OwnRow,
+            (TabLayout::Off, _) => None,
+            (TabLayout::Vertical, _) => Some(Self::Sidebar),
+            (TabLayout::Horizontal, TabStripPlace::TitleBar) => Some(Self::TitleBar),
+            (TabLayout::Horizontal, TabStripPlace::OwnRow) => Some(Self::OwnRow),
         }
     }
 
@@ -330,7 +331,7 @@ struct Arrangement {
     /// The navigation group's buttons at the start of the panes' bars.
     nav_pane: Vec<Item>,
     /// Where the tabs are.
-    tabs: TabsAt,
+    tabs: Option<TabsAt>,
     /// The sidebar's sections, hidden ones too, the Shelf after the favorites.
     sections: Vec<Item>,
     /// The pane bar's actions and view tools in their order, hidden ones too, as `scene` shows
@@ -358,10 +359,10 @@ fn drawn_among(item: Item, s: &Settings, scene: Scene) -> Vec<Item> {
 
 impl Arrangement {
     fn of(s: &Settings, scene: Scene) -> Self {
-        let horizontal = s.tab_layout == TabLayout::Horizontal;
+        let vertical = s.tab_layout == TabLayout::Vertical;
         let mut sections = Vec::new();
         for item in layout::order(Region::Sidebar, s) {
-            if item == Item::Tabs && horizontal {
+            if item == Item::Tabs && !vertical {
                 continue;
             }
             sections.push(item);
@@ -406,7 +407,9 @@ impl Arrangement {
                 .map(|i| Stop::Piece(*i)),
         );
         stops.extend(Scene::ALL.map(Stop::Scene));
-        stops.extend(TabsAt::ALL.map(Stop::Tabs));
+        if self.tabs.is_some() {
+            stops.extend(TabsAt::ALL.map(Stop::Tabs));
+        }
         stops.extend([Stop::Reset, Stop::Cancel, Stop::Done]);
         stops
     }
@@ -483,7 +486,7 @@ fn place_nav(
 /// own (from the sidebar too, in one step). What screen readers are told, or `None` when they
 /// are there already.
 fn place_tabs(s: &mut Settings, at: TabsAt) -> Option<String> {
-    if TabsAt::of(s) == at {
+    if TabsAt::of(s) == Some(at) {
         return None;
     }
     match at {
@@ -2320,10 +2323,12 @@ impl Workspace {
             t!("layout.scene").into(),
             scene_choices(&paint, editor.scene, cx),
         );
-        let tabs = dock_group(
-            t!("layout.strip_place").into(),
-            tabs_choices(&paint, arrangement.tabs, cx),
-        );
+        let tabs = arrangement.tabs.map(|at| {
+            dock_group(
+                t!("layout.strip_place").into(),
+                tabs_choices(&paint, at, cx),
+            )
+        });
         let body = div()
             .flex()
             .items_start()
@@ -2336,7 +2341,7 @@ impl Workspace {
                     .flex_wrap()
                     .gap(theme::s_16())
                     .child(preview)
-                    .child(tabs),
+                    .children(tabs),
             )
             .child(layout_bin(paint.dragging, cx));
         let dock = div()
@@ -2542,7 +2547,7 @@ mod tests {
     #[test]
     fn the_tabs_place_is_chosen_and_the_bin_refuses() {
         let mut s = Settings::default();
-        assert_eq!(TabsAt::of(&s), TabsAt::Sidebar);
+        assert_eq!(TabsAt::of(&s), Some(TabsAt::Sidebar));
         assert_eq!(place_tabs(&mut s, TabsAt::Sidebar), None);
         assert!(place_tabs(&mut s, TabsAt::TitleBar).is_some());
         assert_eq!(

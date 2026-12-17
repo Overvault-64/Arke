@@ -415,7 +415,7 @@ fn tab_host(cx: &mut App) -> Option<gpui::WindowHandle<Workspace>> {
     if !settings::SettingsStore::global(cx)
         .read(cx)
         .settings
-        .single_window
+        .use_single_window()
     {
         return None;
     }

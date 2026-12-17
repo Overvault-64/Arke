@@ -1059,10 +1059,10 @@ fn star_line() -> AnyElement {
 }
 
 pub(super) struct WhatsNewView {
-    view: Entity<WhatsNewPage>,
+    pub(super) view: Entity<WhatsNewPage>,
     /// Tab that owns the page.
     pub(super) owner: super::pages::Owner,
-    _events: Subscription,
+    pub(super) events: Subscription,
 }
 
 /// Whether this process already decided about opening the page after an update (once, in the
@@ -1125,7 +1125,7 @@ impl Workspace {
         self.pages.whats_new = Some(WhatsNewView {
             view,
             owner,
-            _events: events,
+            events,
         });
         if let Some(focus) = self.whats_new_focus(cx) {
             window.focus(&focus, cx);
@@ -1146,7 +1146,7 @@ impl Workspace {
         }
     }
 
-    fn on_whats_new_event(
+    pub(super) fn on_whats_new_event(
         &mut self,
         _: &Entity<WhatsNewPage>,
         event: &WhatsNewEvent,

@@ -616,12 +616,12 @@ impl Sidebar {
                 }))
                 .on_mouse_down(
                     MouseButton::Middle,
-                    cx.listener(move |_, e: &MouseDownEvent, _, cx| {
+                    crate::press_guard::middle(cx.listener(move |_, e: &MouseDownEvent, _, cx| {
                         cx.emit(SidebarEvent::OpenMiddle {
                             path: tab_path.to_path_buf(),
                             modifiers: e.modifiers,
                         });
-                    }),
+                    })),
                 )
                 .on_mouse_down(
                     MouseButton::Right,
@@ -779,12 +779,12 @@ impl Sidebar {
             }))
             .on_mouse_down(
                 MouseButton::Middle,
-                cx.listener(move |_, e: &MouseDownEvent, _, cx| {
+                crate::press_guard::middle(cx.listener(move |_, e: &MouseDownEvent, _, cx| {
                     cx.emit(SidebarEvent::OpenMiddle {
                         path: middle.to_path_buf(),
                         modifiers: e.modifiers,
                     });
-                }),
+                })),
             )
             .on_mouse_down(
                 MouseButton::Right,
