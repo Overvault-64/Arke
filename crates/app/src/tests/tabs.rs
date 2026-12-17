@@ -3549,6 +3549,9 @@ fn window_title_follows_the_active_tab(cx: &mut TestAppContext) {
     wait_until(cx, &view, "alpha", loaded(r"C:\alpha"));
     cx.run_until_parked();
     assert_eq!(cx.window_title().as_deref(), Some("alpha - Arke"));
+    change(cx, |s| s.title_suffix = false);
+    assert_eq!(cx.window_title().as_deref(), Some("alpha"));
+    change(cx, |s| s.title_suffix = true);
     open_tabs(&ws, cx, &[r"C:\beta"]);
     cx.run_until_parked();
     assert_eq!(cx.window_title().as_deref(), Some("beta - Arke"));

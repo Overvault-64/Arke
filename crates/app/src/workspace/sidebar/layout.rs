@@ -238,7 +238,7 @@ impl Sidebar {
     /// Whether the Home row is drawn above the places, still while they scroll (see
     /// [`SectionRuns`]).
     pub(in crate::workspace) fn home_sticky(cx: &App) -> bool {
-        SectionRuns::of(Workspace::horizontal_tabs(cx), cx).sticky_home
+        SectionRuns::of(!Workspace::sidebar_tabs(cx), cx).sticky_home
     }
 
     /// The rows of `sections`, in their order, for one of the places' lists. Only the first drawn
@@ -565,7 +565,7 @@ impl Sidebar {
         // tabs doesn't squeeze the places; only then do the places shrink too. The tabs never
         // fall below the fold, where nothing showed they were there. With room to spare, nothing
         // changes: the places take their height and the tabs follow right under them.
-        let horizontal = Workspace::horizontal_tabs(cx);
+        let horizontal = !Workspace::sidebar_tabs(cx);
         let runs = SectionRuns::of(horizontal, cx);
         // The favorites, their list and the Shelf.
         self.favorite_drag
@@ -846,7 +846,7 @@ impl Sidebar {
     /// The tabs are the first thing in the sidebar (vertical tabs with nothing drawn above them):
     /// the line that was above them is under them then, and sets their height (#1866).
     pub(in crate::workspace) fn tabs_lead(cx: &App) -> bool {
-        let horizontal = Workspace::horizontal_tabs(cx);
+        let horizontal = !Workspace::sidebar_tabs(cx);
         let runs = SectionRuns::of(horizontal, cx);
         !horizontal && !runs.above_drawn && runs.below_drawn
     }

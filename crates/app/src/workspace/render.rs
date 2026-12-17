@@ -108,7 +108,7 @@ impl Render for Workspace {
             .read(cx)
             .settings
             .sidebar_collapsed;
-        let gone = horizontal && self.edit.is_none() && !by_hand && {
+        let gone = !Self::sidebar_tabs(cx) && self.edit.is_none() && !by_hand && {
             let runs = super::sidebar::SectionRuns::of(true, cx);
             // Its bottom row stays for the Shelf and the Recycle Bin. With neither, Settings and
             // the workspaces go to the title row (`window_lead`).

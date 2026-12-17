@@ -57,6 +57,7 @@ fn before_update<'a>(
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1), file("b.txt", 1)]);
     fs.insert_dir(r"C:\other", vec![]);
+    fs.insert_dir(crate::platform::paths::home(), vec![]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
     cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(720.)));
     change(cx, |s| s.whats_new_seen = Some("0.4.0".into()));
@@ -325,6 +326,73 @@ fn try_it_shows_the_thing(cx: &mut TestAppContext) {
     assert_eq!(shown(cx), None);
     assert_eq!(shown_page(cx), Some(t!("settings.title").into_owned()));
     assert!(tab_names(cx).contains(&t!("whats_new.title").into_owned()));
+}
+
+/// The file windows but `cx`'s own.
+fn other_windows(cx: &mut VisualTestContext) -> Vec<gpui::WindowHandle<Workspace>> {
+    let this = cx.update(|window, _| window.window_handle());
+    cx.cx
+        .windows()
+        .into_iter()
+        .filter(|w| *w != this)
+        .filter_map(|w| w.downcast::<Workspace>())
+        .collect()
+}
+
+/// Updates with the tabs off: the window the steps are in, beside the folder's.
+fn steps_without_tabs(
+    ws: &Entity<Workspace>,
+    cx: &mut VisualTestContext,
+) -> (gpui::WindowHandle<Workspace>, VisualTestContext) {
+    change(cx, |s| s.tab_layout = crate::settings::TabLayout::Off);
+    restart_as(ws, cx, "0.5.0", Some(Channel::Stable), false);
+    assert_eq!(shown(cx), None, "the folder keeps its window");
+    let own = other_windows(cx)[0];
+    let mut page = VisualTestContext::from_window(own.into(), &cx.cx);
+    assert_eq!(shown(&mut page), Some((0, 0)));
+    (own, page)
+}
+
+/// Without tabs the page goes to a window of its own, and follows that one: it plays only while
+/// that window is active, its keys and buttons work there, and closing it closes the window.
+#[gpui::test]
+fn without_tabs_the_steps_follow_their_own_window(cx: &mut TestAppContext) {
+    let (ws, cx) = before_update(cx, &PICTURES);
+    let (own, mut page) = steps_without_tabs(&ws, cx);
+    let plays = |page: &mut VisualTestContext| {
+        page.cx
+            .update(|cx| own.read(cx).unwrap().highlights_play_for_test(cx))
+    };
+    page.update(|window, _| window.activate_window());
+    page.run_until_parked();
+    assert!(plays(&mut page));
+    page.deactivate_window();
+    page.run_until_parked();
+    assert!(!plays(&mut page), "nobody is at its window");
+
+    press_as(&mut page, "Button", &t!("whats_new.try"));
+    let tagged = other_windows(cx)
+        .into_iter()
+        .find(|w| *w != own)
+        .expect("the user's folder in a window of its own");
+    let mut tagged = VisualTestContext::from_window(tagged.into(), &cx.cx);
+    tagged.run_until_parked();
+    assert!(tagged.debug_bounds("tag-list").is_some(), "the tags' list");
+
+    page.simulate_keystrokes("escape");
+    page.run_until_parked();
+    assert!(!other_windows(cx).contains(&own));
+}
+
+/// A command for the folder under the page leaves it the window the page had.
+#[gpui::test]
+fn without_tabs_a_folder_command_keeps_the_window(cx: &mut TestAppContext) {
+    let (ws, cx) = before_update(cx, &PICTURES);
+    let (own, mut page) = steps_without_tabs(&ws, cx);
+    page.dispatch_action(crate::explorer::FocusPathBar);
+    page.run_until_parked();
+    assert!(other_windows(cx).contains(&own));
+    assert_eq!(shown(&mut page), None);
 }
 
 /// In a narrow window the picture goes under the text, all of it in the page's width, and the

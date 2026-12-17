@@ -126,9 +126,9 @@ pub(super) fn recycle_events<E: InteractiveElement + StatefulInteractiveElement>
     }))
     .on_mouse_down(
         MouseButton::Middle,
-        sidebar.on_window(|this, e: &MouseDownEvent, window, cx| {
+        crate::press_guard::middle(sidebar.on_window(|this, e: &MouseDownEvent, window, cx| {
             this.open_page_in_background(PageKind::Recycle, e.modifiers.control, window, cx);
-        }),
+        })),
     )
     .on_mouse_down(
         MouseButton::Right,
@@ -383,10 +383,10 @@ impl Sidebar {
             // Middle click opens it in a new tab behind (#599).
             .on_mouse_down(
                 MouseButton::Middle,
-                self.on_window(|this, e: &MouseDownEvent, window, cx| {
+                crate::press_guard::middle(self.on_window(|this, e: &MouseDownEvent, window, cx| {
                     let ctrl = e.modifiers.control;
                     this.open_page_in_background(PageKind::Settings, ctrl, window, cx);
-                }),
+                })),
             );
         self.foot_keys(el, shape, "settings", Rc::new(toggle), None)
     }

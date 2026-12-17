@@ -112,6 +112,14 @@ impl Saved {
         self.expand = true;
     }
 
+    /// The tab `id` goes to a window of its own. With its tabs in several windows none of them
+    /// is the workspace any more, which stays as saved instead of following one of them.
+    pub(super) fn part_from(&mut self, id: u64) {
+        if self.shown.as_ref().is_some_and(|s| s.has(id)) {
+            self.shown = None;
+        }
+    }
+
     /// The workspace `from` is called `to` now.
     fn renamed(&mut self, from: &str, to: &str) {
         if let Some(shown) = self.shown.as_mut().filter(|s| s.is(from)) {

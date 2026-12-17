@@ -126,7 +126,7 @@ pub(super) fn setup_guide(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyE
             t!("onboarding.settings_open"),
             cx.listener(|_, _: &ClickEvent, window, cx| {
                 // Closing it puts the focus back on this button (#322).
-                super::super::welcome::open_guide(window.focused(cx), window, cx);
+                cx.emit(SettingsEvent::Welcome(window.focused(cx)));
             }),
         ),
     )

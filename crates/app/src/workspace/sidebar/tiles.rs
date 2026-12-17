@@ -337,9 +337,9 @@ impl Sidebar {
             }))
             .on_mouse_down(
                 MouseButton::Middle,
-                self.on_window(move |this, e: &MouseDownEvent, window, cx| {
+                crate::press_guard::middle(self.on_window(move |this, e: &MouseDownEvent, window, cx| {
                     this.open_middle_clicked(tab_path.clone(), e.modifiers, window, cx);
-                }),
+                })),
             )
             .on_mouse_down(
                 MouseButton::Right,

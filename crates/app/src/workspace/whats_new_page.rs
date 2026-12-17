@@ -1498,6 +1498,19 @@ pub(super) struct WhatsNewView {
     pub(super) owner: super::pages::Owner,
 }
 
+impl WhatsNewView {
+    /// The page's tab is now in `window`, whose workspace `cx` is.
+    pub(super) fn bind_window(&mut self, window: &mut Window, cx: &mut Context<Workspace>) {
+        if let Some((list, events)) = &mut self.list {
+            *events = cx.subscribe_in(list, window, Workspace::on_whats_new_event);
+        }
+        if let Some((highlights, events)) = &mut self.highlights {
+            highlights.update(cx, |page, cx| page.bind_window(window, cx));
+            *events = cx.subscribe_in(highlights, window, Workspace::on_highlights_event);
+        }
+    }
+}
+
 /// Whether this process already decided about opening the page after an update (once, in the
 /// first window that has the settings loaded).
 #[derive(Default)]
@@ -1851,6 +1864,13 @@ impl Workspace {
     ) {
         cx.set_global(PretendBuild(version.to_string(), channel));
         cx.set_global(StartupDone(false));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn highlights_play_for_test(&self, cx: &App) -> bool {
+        let page = self.pages.whats_new.as_ref();
+        page.and_then(|p| p.highlights.as_ref())
+            .is_some_and(|(highlights, _)| highlights.read(cx).plays(cx))
     }
 
     #[cfg(test)]

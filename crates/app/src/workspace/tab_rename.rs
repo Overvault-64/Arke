@@ -37,7 +37,7 @@ impl Workspace {
             return;
         }
         // The box is drawn on the strip or in the full sidebar, so one of them has to show.
-        if !Self::horizontal_tabs(cx) && self.sidebar_is_rail() {
+        if Self::sidebar_tabs(cx) && self.sidebar_is_rail() {
             return;
         }
         let id = tab.id;

@@ -341,6 +341,17 @@ impl Explorer {
         self.open_tag_list(Open::Held, window, cx);
     }
 
+    /// The pane is now in `window`: the list's boxes, which answer to the window they were made
+    /// in, are made again there, and a list that had the keyboard keeps it.
+    pub(crate) fn rebind_tag_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let list = &mut self.tagging.list;
+        list.find = None;
+        list.edit = None;
+        if list.open == Some(Open::Held) {
+            self.hold_tag_list(window, cx);
+        }
+    }
+
     /// Closes the list; the keyboard goes back to the files if it was in it. `false` when it
     /// wasn't open.
     pub(super) fn close_tag_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {

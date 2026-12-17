@@ -148,6 +148,17 @@ impl HighlightsPage {
         }
     }
 
+    /// The page's tab is now in `window`.
+    pub(super) fn bind_window(&self, window: &mut Window, cx: &mut App) {
+        self.player
+            .update(cx, |player, cx| player.bind_window(window, cx));
+    }
+
+    #[cfg(test)]
+    pub(super) fn plays(&self, cx: &App) -> bool {
+        self.player.read(cx).plays(cx)
+    }
+
     /// Another tab is shown: nothing plays until this one is again.
     pub(super) fn rest(&self, cx: &mut App) {
         self.player.update(cx, |player, cx| player.rest(cx));

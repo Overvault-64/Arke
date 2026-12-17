@@ -55,14 +55,14 @@ fn mark_done(cx: &mut App) {
 
 /// The page, with the tab that shows it.
 pub(super) struct WelcomeView {
-    view: Entity<WelcomePage>,
+    pub(super) view: Entity<WelcomePage>,
     /// Tab that owns the page.
     pub(super) owner: Owner,
     /// It opened over the first tab of a first run: Get started turns that tab into Home.
     in_place: bool,
     /// Where the keyboard was when it was opened by hand (see [`open_guide`]).
     back: Option<FocusHandle>,
-    _events: Subscription,
+    pub(super) events: Subscription,
 }
 
 /// Whether this process already decided about the first run's page (once, in the first window
@@ -127,13 +127,13 @@ impl Workspace {
             owner,
             in_place: first_run,
             back,
-            _events: events,
+            events,
         });
         self.focus_active(window, cx);
         cx.notify();
     }
 
-    fn on_welcome_event(
+    pub(super) fn on_welcome_event(
         &mut self,
         _: &Entity<WelcomePage>,
         event: &WelcomeEvent,

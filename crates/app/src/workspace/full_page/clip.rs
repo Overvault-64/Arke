@@ -85,6 +85,11 @@ impl Clip {
         self.playing = None;
     }
 
+    #[cfg(test)]
+    pub(super) const fn plays(&self) -> bool {
+        self.playing.is_some()
+    }
+
     fn show(&mut self, image: Arc<RenderImage>, cx: &mut Context<Self>) {
         if let Some(before) = self.shown.replace(image) {
             crate::media::drop_image_later(before, cx);

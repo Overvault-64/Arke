@@ -233,6 +233,50 @@ fn single_click_mode_launches_a_file_once_per_run(cx: &mut TestAppContext) {
     single_click(false, cx);
 }
 
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn middle_release_checks_the_drag_rectangle_and_respects_ctrl(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\t", vec![dir("a"), dir("b")]);
+    for name in ["a", "b"] {
+        fs.insert_many(format!(r"C:\t\{name}"), 1);
+    }
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\t");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\t"));
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|s| s.middle_release = true, cx);
+        });
+    });
+    cx.set_drag_threshold(gpui::size(px(4.), px(4.)));
+    cx.run_until_parked();
+    let (bounds, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
+    let at = point(bounds.left() + px(60.), bounds.top() + row * 0.5);
+    let state =
+        |cx: &mut VisualTestContext| ws.update(cx, |ws, _| (ws.tab_views().count(), ws.active));
+    cx.simulate_mouse_down(at, MouseButton::Middle, Modifiers::none());
+    assert_eq!(state(cx), (1, 0));
+    cx.simulate_mouse_up(
+        at + point(px(5.), px(0.)),
+        MouseButton::Middle,
+        Modifiers::none(),
+    );
+    assert_eq!(state(cx), (1, 0));
+    cx.simulate_mouse_down(at, MouseButton::Middle, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Middle, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(state(cx), (2, 0));
+    cx.simulate_mouse_down(at, MouseButton::Middle, Modifiers::control());
+    cx.simulate_mouse_up(
+        at + point(px(0.), px(4.)),
+        MouseButton::Middle,
+        Modifiers::control(),
+    );
+    cx.run_until_parked();
+    assert_eq!(state(cx), (2, 1));
+}
+
 /// Middle click on a folder opens it in a background tab; with Ctrl it opens and switches to it
 /// (#591).
 #[gpui::test]

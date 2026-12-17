@@ -20,11 +20,12 @@ use super::{Browse, Page, SettingsPanel};
 use crate::assets::Icon;
 use crate::settings::{HomePart, LastTabAction, NewTabAction, SidebarSection, TabLayout};
 
-/// Side or top.
-pub(super) fn tab_layout_options() -> [(TabLayout, Cow<'static, str>); 2] {
+/// Tab placement or one window per tab.
+pub(super) fn tab_layout_options() -> [(TabLayout, Cow<'static, str>); 3] {
     [
         (TabLayout::Vertical, t!("settings.tabs_side")),
         (TabLayout::Horizontal, t!("settings.tabs_top")),
+        (TabLayout::Off, t!("onboarding.off")),
     ]
 }
 

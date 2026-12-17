@@ -298,7 +298,7 @@ fn window(shape: Shape, items: &[Entry], k: f32) -> Div {
                 .flex_1()
                 .min_h_0()
                 .flex()
-                .child(sidebar(&z, !on_top))
+                .child(sidebar(&z, shape.tabs == TabLayout::Vertical))
                 .child(content),
         )
 }

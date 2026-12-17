@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use gpui::prelude::*;
 use gpui::{App, Context, EntityId, Window, div};
 
-use super::Workspace;
+use super::{SettingsStore, Workspace};
 use crate::assets::Icon;
 use crate::explorer::PageClosed;
 use crate::theme;
@@ -194,7 +194,7 @@ impl Workspace {
         // page too (What's new opened from Settings): step aside until a folder shows.
         let mut stepped = false;
         while let Some(owner) = self.take_shown_page() {
-            self.dismiss_page(&owner, window, cx);
+            self.step_aside(&owner, window, cx);
             stepped = true;
         }
         if !stepped {
@@ -506,6 +506,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if matches!(kind, PageKind::Settings)
+            && !SettingsStore::global(cx).read(cx).settings.tabs_enabled()
+        {
+            self.settings_window(activate, window, cx);
+            return;
+        }
         if activate {
             match kind {
                 PageKind::Home => self.open_home_fresh(true, true, window, cx),
@@ -563,7 +569,24 @@ impl Workspace {
         self.open_tab(path, at, true, window, cx);
     }
 
-    /// Closes the page, along with its tab if the tab was opened for it.
+    /// The page gives way to a folder: as [`Self::dismiss_page`], but the window's only tab stays
+    /// for the folder.
+    pub(super) fn step_aside(
+        &mut self,
+        owner: &Owner,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.tabs.len() > 1 {
+            self.dismiss_page(owner, window, cx);
+        } else {
+            self.focus_active(window, cx);
+            cx.notify();
+        }
+    }
+
+    /// Closes the page, along with its tab if the tab was opened for it; without tabs, with the
+    /// window that tab became.
     pub(super) fn dismiss_page(
         &mut self,
         owner: &Owner,
@@ -572,7 +595,7 @@ impl Workspace {
     ) {
         if owner.own_tab
             && let Some(ix) = self.tab_of(owner)
-            && self.tabs.len() > 1
+            && (self.tabs.len() > 1 || !SettingsStore::global(cx).read(cx).settings.tabs_enabled())
         {
             let opener = owner.opener.and_then(|view| {
                 self.tabs
@@ -605,15 +628,22 @@ impl Workspace {
                     || self.welcome_open()
             })
             .map(|(title, _)| title);
-        if let Some(page) = page {
-            return format!("{page} - Arke");
+        let title = page.or_else(|| {
+            let explorer = view.read(cx);
+            (explorer.display_path().is_some() || explorer.shows_shelf())
+                .then(|| explorer.tab_title().to_string())
+        });
+        let Some(title) = title.filter(|s| !s.is_empty()) else {
+            return "Arke".into();
+        };
+        Self::title_with_suffix(title, cx)
+    }
+
+    pub(super) fn title_with_suffix(mut title: String, cx: &App) -> String {
+        if SettingsStore::try_global(cx).is_none_or(|s| s.read(cx).settings.title_suffix) {
+            title.push_str(" - Arke");
         }
-        let explorer = view.read(cx);
-        if explorer.display_path().is_some() || explorer.shows_shelf() {
-            format!("{} - Arke", explorer.tab_title())
-        } else {
-            "Arke".into()
-        }
+        title
     }
 
     pub(super) fn sync_window_title(&mut self, window: &mut Window, cx: &App) {

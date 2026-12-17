@@ -179,6 +179,7 @@ impl Workspace {
             }
             ids.push(self.tabs.get(tab_ix).map(|t| t.id));
         }
+        self.arrange_windows(window, cx);
         ids
     }
 
@@ -278,7 +279,7 @@ impl Workspace {
             if other_explorer_windows(cx) {
                 return false;
             }
-            let single_window = store.settings.single_window;
+            let single_window = store.settings.use_single_window();
             if start != crate::settings::StartLocation::LastSession {
                 // Only the pinned tabs come back, in front of the folder asked for.
                 let pinned = last.last_pinned_tabs();
@@ -379,7 +380,7 @@ impl Workspace {
         // Opened on a folder, it takes the window used last in single window mode only; else the
         // first in the taskbar (`start_from_settings`).
         let takes_tabs = start == crate::settings::StartLocation::LastSession
-            && (startup == Startup::Default || settings.single_window);
+            && (startup == Startup::Default || settings.use_single_window());
         let windows = last.last_windows();
         let took = if startup == Startup::Default {
             crate::settings::SessionWindow::first_in_taskbar(&windows)

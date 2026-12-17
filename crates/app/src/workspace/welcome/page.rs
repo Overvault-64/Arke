@@ -123,7 +123,7 @@ const THEMES: [(ThemeMode, Option<DarkShade>); 5] = [
     (ThemeMode::Dark, Some(DarkShade::Pure)),
 ];
 
-const TABS: [TabLayout; 2] = [TabLayout::Vertical, TabLayout::Horizontal];
+const TABS: [TabLayout; 3] = [TabLayout::Vertical, TabLayout::Horizontal, TabLayout::Off];
 const FILE_ICONS: [FileIcons; 2] = [FileIcons::Arke, FileIcons::System];
 
 /// Something the last step shows: its icon and the name of its clip in `assets/tour`.
@@ -278,6 +278,13 @@ impl WelcomePage {
                 .collect(),
             topic_focus: TOPICS.iter().map(|_| cx.focus_handle()).collect(),
             _redraw: redraw,
+        }
+    }
+
+    /// The page's tab is now in `window`.
+    pub(in crate::workspace) fn bind_window(&self, window: &mut Window, cx: &mut App) {
+        if let Some(player) = &self.player {
+            player.update(cx, |player, cx| player.bind_window(window, cx));
         }
     }
 
@@ -485,10 +492,14 @@ impl WelcomePage {
             .collect();
         let tabs = self.cards(
             ("welcome-tabs", Group::Tabs, t!("settings.tabs")),
-            [t!("settings.tabs_side"), t!("settings.tabs_top")],
+            [
+                t!("settings.tabs_side"),
+                t!("settings.tabs_top"),
+                t!("onboarding.off"),
+            ],
             TABS.iter().position(|t| *t == self.shape(s).tabs),
             tabs_picks,
-            [Icon::TabsSide, Icon::TabsTop].map(|icon| {
+            [Icon::TabsSide, Icon::TabsTop, Icon::WinMax].map(|icon| {
                 svg()
                     .path(icon.path())
                     .flex_none()
@@ -613,14 +624,14 @@ impl WelcomePage {
         .into_any_element()
     }
 
-    /// Two choices side by side, each a picture and its name.
-    fn cards(
+    /// Choices side by side, each a picture and its name.
+    fn cards<const N: usize>(
         &self,
         (id, group, label): (&'static str, Group, Cow<'static, str>),
-        names: [Cow<'static, str>; 2],
+        names: [Cow<'static, str>; N],
         at: Option<usize>,
         picks: Vec<OnPick>,
-        leads: [AnyElement; 2],
+        leads: [AnyElement; N],
         window: &Window,
         ink: &OverLights,
     ) -> AnyElement {

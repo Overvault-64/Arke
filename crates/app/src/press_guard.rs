@@ -46,7 +46,56 @@ pub(crate) fn once<A: ?Sized>(
 
 /// Buttons a window saw pressed and not yet released.
 #[derive(Clone, Default)]
-pub(crate) struct HeldButtons(Rc<Cell<u8>>);
+pub(crate) struct HeldButtons {
+    pressed: Rc<Cell<u8>>,
+    middle: Rc<Cell<Option<MiddlePress>>>,
+}
+
+type MiddleAction = Box<dyn FnOnce(&mut Window, &mut App)>;
+
+/// Keep the action of the pressed item across
+/// redraws, even when the pointer leaves its hitbox before release.
+struct MiddlePress {
+    at: Point<gpui::Pixels>,
+    action: MiddleAction,
+}
+
+pub(crate) fn middle(
+    action: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
+) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
+    let action = Rc::new(action);
+    move |event, window, cx| {
+        let action = Rc::clone(&action);
+        let down = event.clone();
+        middle_action(event, window, cx, move |window, cx| {
+            action(&down, window, cx);
+        });
+    }
+}
+
+pub(crate) fn middle_action(
+    event: &MouseDownEvent,
+    window: &mut Window,
+    cx: &mut App,
+    action: impl FnOnce(&mut Window, &mut App) + 'static,
+) {
+    if crate::settings::SettingsStore::try_global(cx)
+        .is_some_and(|store| store.read(cx).settings.middle_release)
+        && let Some(Some(workspace)) = window.root::<crate::workspace::Workspace>()
+    {
+        cx.stop_propagation();
+        workspace
+            .read(cx)
+            .held_buttons
+            .middle
+            .set(Some(MiddlePress {
+                at: event.position,
+                action: Box::new(action),
+            }));
+    } else {
+        action(window, cx);
+    }
+}
 
 /// One bit per button, in the order Windows checks them for the button a move reports.
 const fn bit(button: MouseButton) -> u8 {
@@ -118,7 +167,8 @@ impl HeldButtons {
     /// Window-wide listeners that keep track of the presses and cancel the ones whose release
     /// went elsewhere. Paint it before anything else in the window so it hears events first.
     pub(crate) fn watch(&self) -> AnyElement {
-        let held = Rc::clone(&self.0);
+        let held = Rc::clone(&self.pressed);
+        let pending = Rc::clone(&self.middle);
         canvas(
             |_, _, _| (),
             move |_, (), window, _| {
@@ -145,9 +195,17 @@ impl HeldButtons {
                     on_down.set(on_down.get() | b);
                 });
                 let on_up = Rc::clone(&held);
-                window.on_mouse_event(move |e: &MouseUpEvent, phase, _, _| {
-                    if phase == DispatchPhase::Capture {
-                        on_up.set(on_up.get() & !bit(e.button));
+                window.on_mouse_event(move |e: &MouseUpEvent, phase, window, cx| {
+                    if phase != DispatchPhase::Capture {
+                        return;
+                    }
+                    on_up.set(on_up.get() & !bit(e.button));
+                    if e.button == MouseButton::Middle
+                        && let Some(press) = pending.take()
+                        && !is_cancel(e)
+                        && !crate::touch_hold::past_threshold(e.position - press.at, cx)
+                    {
+                        (press.action)(window, cx);
                     }
                 });
                 let on_move = held;

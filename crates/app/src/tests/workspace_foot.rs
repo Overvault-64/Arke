@@ -199,6 +199,24 @@ fn a_click_goes_from_one_workspace_to_the_other(cx: &mut TestAppContext) {
     assert!(!drawn(cx, "foot-unsaved"), "every tab was in a workspace");
 }
 
+/// Without tabs its folders are in windows of their own: it stays as saved, not as one of them.
+#[gpui::test]
+fn a_workspace_keeps_its_tabs_when_tabs_are_turned_off(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx, TabLayout::Vertical);
+    open(&ws, cx, r"C:\x");
+    save_as(cx, "Work");
+    change(cx, |st| st.tab_layout = TabLayout::Off);
+    assert_eq!(tabs(&ws, cx).len(), 1);
+    ws.update_in(cx, |ws, _, cx| {
+        let view = ws.active_view().clone();
+        view.update(cx, |e, cx| {
+            e.navigate(p(r"C:\y"), arke_core::NavKind::New, cx);
+        });
+    });
+    refresh(cx);
+    assert_eq!(saved_folders(cx, "Work"), paths(&[r"C:\w", r"C:\x"]));
+}
+
 /// One that doesn't remember its tabs opens with the tabs it was saved with each time; the ones
 /// opened since come back with Ctrl+Shift+T. "Update with current tabs" is in its menu.
 #[gpui::test]

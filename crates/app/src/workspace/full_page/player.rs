@@ -29,7 +29,7 @@ pub(in crate::workspace) struct Player {
     /// Counts what was shown, so each one fades in.
     turn: usize,
     size: Size<Pixels>,
-    _active: Subscription,
+    active: Subscription,
 }
 
 impl Player {
@@ -41,21 +41,38 @@ impl Player {
         cx: &mut Context<Self>,
     ) -> Self {
         let clip = Self::clip_of(bytes, cx);
-        let active = cx.observe_window_activation(window, |this, window, cx| {
-            if window.is_window_active() {
-                this.clip.update(cx, Clip::play);
-            } else {
-                this.rest(cx);
-            }
-        });
         Self {
             id,
             clip,
             before: None,
             turn: 0,
             size: Size::default(),
-            _active: active,
+            active: Self::follow_window(window, cx),
         }
+    }
+
+    fn follow_window(window: &mut Window, cx: &mut Context<Self>) -> Subscription {
+        cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.clip.update(cx, Clip::play);
+            } else {
+                this.rest(cx);
+            }
+        })
+    }
+
+    /// The page's tab is now in `window`.
+    pub(in crate::workspace) fn bind_window(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.active = Self::follow_window(window, cx);
+    }
+
+    #[cfg(test)]
+    pub(in crate::workspace) fn plays(&self, cx: &gpui::App) -> bool {
+        self.clip.read(cx).plays()
     }
 
     fn clip_of(bytes: Cow<'static, [u8]>, cx: &mut Context<Self>) -> Entity<Clip> {

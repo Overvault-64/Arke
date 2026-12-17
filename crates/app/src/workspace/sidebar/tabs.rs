@@ -497,17 +497,20 @@ impl Sidebar {
     /// What a press on tab `ix` does, wherever on it: go to it, close it (middle button) or open
     /// its menu.
     fn tab_presses(&self, ix: usize, el: Stateful<Div>) -> Stateful<Div> {
+        let id = self.props.tabs.rows.get(ix).map(|t| t.id);
         el.on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
             this.tab_clicked(ix, None, e.click_count(), window, cx);
         }))
         .on_mouse_down(
             MouseButton::Middle,
-            self.on_window(move |this, _: &MouseDownEvent, window, cx| {
-                // Pinned tabs don't close by accident; unpin first.
-                if !this.tabs.get(ix).is_some_and(|t| t.pinned) {
-                    this.close_tab_with_mouse(ix, window, cx);
-                }
-            }),
+            crate::press_guard::middle(self.on_window(
+                move |this, _: &MouseDownEvent, window, cx| {
+                    // Pinned tabs don't close by accident; unpin first.
+                    if let Some(ix) = this.tabs.iter().position(|t| Some(t.id) == id && !t.pinned) {
+                        this.close_tab_with_mouse(ix, window, cx);
+                    }
+                },
+            )),
         )
         .on_mouse_down(
             MouseButton::Right,

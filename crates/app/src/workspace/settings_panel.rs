@@ -4,15 +4,13 @@
 
 //! Settings page (Ctrl+,, the sidebar Settings entry, or the title bar context menu).
 //!
-//! Like Files and Windows 11 Settings it lives in the content area with the sidebar still visible.
+//! Settings lives in a tab or a shared window.
 //! Categories on the left of the paper, the selected category on the right. Each setting is a card
 //! (icon, name and description, control on the right). Controls are a switch, a dropdown, or an
 //! expander for choices that need a preview.
 //!
 //! Every change applies immediately and autosaves (`SettingsStore`); there is no Apply button.
 //! Toggles found elsewhere (tab layout, density, preview pane, whole-PC search) are mirrored here.
-//!
-//! Switching tabs or navigating from the sidebar closes the page.
 //!
 //! The page is a view of its own, [`SettingsPanel`]: it keeps what it shows (the category, the
 //! expanded cards, the dropdown, the text boxes, the search) and watches the settings itself.
@@ -63,6 +61,9 @@ mod sorting;
 mod startup;
 mod tabs_sidebar;
 mod tiles;
+mod window;
+
+pub(super) use window::standalone;
 
 use registry::{PAGES, PageDef};
 
@@ -137,6 +138,8 @@ pub(super) enum SettingsEvent {
     Browse(Browse),
     /// What's New, from About or an update's notes.
     WhatsNew(super::whats_new_page::Mode),
+    /// The welcome page, from About, with where the keyboard was.
+    Welcome(Option<FocusHandle>),
     /// Export the settings to the active tab's Downloads folder.
     Export,
     /// A "Report a problem" button: copying and saving use the active tab's shell and folders.
@@ -339,7 +342,7 @@ impl Browse {
     }
 }
 
-/// Below this window width the category list shows icons only.
+/// Below this window width a Settings tab shows just the category icons.
 fn nav_compact_below() -> gpui::Pixels {
     crate::theme::width_for_text(1040.)
 }
@@ -514,6 +517,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !SettingsStore::global(cx).read(cx).settings.tabs_enabled() {
+            self.settings_window(true, window, cx);
+            return;
+        }
         // Already open: switch to that tab.
         let existing = self.pages.settings.as_ref().map(|p| p.owner.clone());
         if self.go_to_page(existing.as_ref(), window, cx) {
@@ -566,6 +573,15 @@ impl Workspace {
         let shell = Arc::clone(&self.services.shell);
         let popup = Rc::clone(&self.dropdown_window);
         let panel = cx.new(|cx| SettingsPanel::new(workspace, (fs, shell), popup, window, cx));
+        self.attach_settings(panel, window, cx);
+    }
+
+    fn attach_settings(
+        &mut self,
+        panel: Entity<SettingsPanel>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let focus = panel.read(cx).focus.clone();
         window.focus(&focus, cx);
         let owner = self.owner_here(true, cx);
@@ -592,6 +608,7 @@ impl Workspace {
             SettingsEvent::Reveal(path) => self.reveal_in_tab(path, window, cx),
             SettingsEvent::Browse(what) => self.browse(*what, window, cx),
             SettingsEvent::WhatsNew(mode) => self.open_whats_new(mode.clone(), window, cx),
+            SettingsEvent::Welcome(back) => self.open_welcome(false, back.clone(), window, cx),
             SettingsEvent::Export => self.export_settings(cx),
             SettingsEvent::Report(action) => self.report(*action, cx),
             SettingsEvent::EditLayout => {
@@ -636,7 +653,7 @@ impl Workspace {
                 }
             }),
             Browse::CommandProgram => {
-                if let Some(panel) = self.settings_view() {
+                if let Some(panel) = self.settings_view(cx) {
                     let _ = panel.update(cx, |panel, cx| panel.command_program(&path, cx));
                 }
             }
@@ -649,14 +666,22 @@ impl Workspace {
                 s.new_tab = NewTabAction::Folder;
             }),
             // Imported even if the page closed meanwhile; only its note then goes nowhere.
-            Browse::ImportSettings => backup::import_settings(path, self.settings_view(), cx),
+            Browse::ImportSettings => backup::import_settings(path, self.settings_view(cx), cx),
         }
         cx.notify();
     }
 
     /// The Settings view, while a tab has it open.
-    fn settings_view(&self) -> Option<WeakEntity<SettingsPanel>> {
-        self.pages.settings.as_ref().map(|p| p.panel.downgrade())
+    fn settings_view(&self, cx: &App) -> Option<WeakEntity<SettingsPanel>> {
+        self.settings_panel(cx).map(|p| p.downgrade())
+    }
+
+    fn settings_panel(&self, cx: &App) -> Option<Entity<SettingsPanel>> {
+        self.pages
+            .settings
+            .as_ref()
+            .map(|p| p.panel.clone())
+            .or_else(|| window::panel(cx))
     }
 
     pub(super) fn close_settings(
@@ -1273,7 +1298,7 @@ impl SettingsPanel {
             .gap(theme::s_2())
             .pr(theme::s_8())
             // Without the sidebar's column, what its top row had, as on the other pages.
-            .when(theme::sidebar_gone(), |d| {
+            .when(!standalone(window) && theme::sidebar_gone(), |d| {
                 d.child(Workspace::window_lead_of(self.workspace.clone(), cx))
             })
             .children(middle)
@@ -1548,7 +1573,8 @@ impl Render for SettingsPanel {
         crate::redraw::drawing(cx.entity_id());
         self.sync_dropdown_popup(window, cx);
         let s = SettingsStore::global(cx).read(cx).settings.clone();
-        let tabs_in_title = Workspace::tabs_in_title(cx);
+        let in_tab = !standalone(window);
+        let tabs_in_title = in_tab && Workspace::tabs_in_title(cx);
         let search_box = search::search_box(&self.search, window, cx);
         // Tabs in the title bar: no title row of the page's own (the window's has the tabs and
         // the window buttons); the search box heads the settings' own column, as wide as the
@@ -1574,13 +1600,13 @@ impl Render for SettingsPanel {
         } else {
             (Some(self.render_top_bar(search_box, window, cx)), None)
         };
-        let strip_room = Self::strip_room(cx);
+        let strip_room = in_tab.then(|| Self::strip_room(cx)).flatten();
         #[cfg(windows)]
         let uninstall_dialog = self.render_uninstall_dialog(cx);
         #[cfg(not(windows))]
         let uninstall_dialog: Option<AnyElement> = None;
         let reset_dialog = self.reset_dialog(cx);
-        let compact = window.viewport_size().width < nav_compact_below();
+        let compact = in_tab && window.viewport_size().width < nav_compact_below();
         // The window grew past the icons: the names are in the list again.
         if !compact {
             self.nav_flyout.open = false;
@@ -1652,6 +1678,8 @@ impl Render for SettingsPanel {
                     .flex_col()
                     .flex_1()
                     .min_h_0()
+                    // The sidebar's column leaves the gap before it in a file window.
+                    .when(!in_tab, |d| d.ml(theme::paper_gap()))
                     .mr(theme::paper_gap())
                     .mb(theme::paper_gap())
                     .rounded(theme::r_paper())

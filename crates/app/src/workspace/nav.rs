@@ -75,7 +75,9 @@ const SWIPE_LINE_PX: f32 = 20.;
 impl Workspace {
     /// Whether back and forward follow the timeline across tabs (the default).
     pub(super) fn across_tabs(cx: &mut App) -> bool {
-        SettingsStore::global(cx).read(cx).settings.nav_scope == NavScope::AcrossTabs
+        let store = SettingsStore::global(cx);
+        let s = &store.read(cx).settings;
+        s.tabs_enabled() && s.nav_scope == NavScope::AcrossTabs
     }
 
     fn pane_of(&self, id: EntityId) -> Option<(usize, usize)> {

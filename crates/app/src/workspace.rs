@@ -59,6 +59,7 @@ mod report_page;
 mod requests;
 mod restore;
 mod saved;
+mod separate;
 mod session_save;
 mod settings_panel;
 mod shelf_hint;
@@ -229,7 +230,7 @@ struct Pane {
     /// The side a pinned tab got by being split: the pin is for the folder the tab had, which the
     /// other side keeps, so this one goes anywhere (#1366). See [`Tab::keeps`].
     free: bool,
-    _subscriptions: [Subscription; 2],
+    events: [Subscription; 2],
 }
 
 struct Tab {
@@ -495,7 +496,7 @@ pub(crate) struct Workspace {
     /// Where the title row above the panes was laid out (the active pane draws it).
     title_layout: crate::explorer::TitleLayout,
     /// Mouse buttons pressed in this window, to end presses whose release went elsewhere.
-    held_buttons: crate::press_guard::HeldButtons,
+    pub(crate) held_buttons: crate::press_guard::HeldButtons,
     /// A finger pressed and held on a touch screen, working as the mouse (#378).
     touch_hold: crate::touch_hold::TouchHold,
     /// The dragged tab beside the pointer once it is outside the window.
@@ -577,10 +578,6 @@ impl Workspace {
 }
 
 impl Workspace {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one initializer per field of the window's state"
-    )]
     pub(crate) fn new(
         services: Services,
         start_path: PathBuf,
@@ -590,6 +587,35 @@ impl Workspace {
         started_at: Instant,
         window: &mut Window,
         cx: &mut Context<Self>,
+    ) -> Self {
+        Self::with_first(
+            services,
+            start_default,
+            restore,
+            bench.is_none(),
+            started_at,
+            window,
+            cx,
+            |this, window, cx| {
+                let pane = this.make_pane(start_path, bench, started_at, window, cx);
+                this.tabs.push(Tab::new(pane));
+            },
+        )
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one initializer per field of the window's state"
+    )]
+    fn with_first(
+        services: Services,
+        start_default: bool,
+        restore: Option<crate::settings::Session>,
+        use_settings: bool,
+        started_at: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        first: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>),
     ) -> Self {
         // Mode priority: ARKE_THEME (for screenshots and tests), then settings, then system.
         apply_theme(window, cx);
@@ -717,6 +743,7 @@ impl Workspace {
             this.sync_nav_buttons(cx);
             this.tree_rehide(cx);
             this.check_pinned_leaves(cx);
+            this.arrange_windows(window, cx);
             cx.notify();
         });
         let redraw = crate::redraw::follow(
@@ -766,7 +793,7 @@ impl Workspace {
                 Startup::Done
             },
             split_at_start: false,
-            opened_before_settings: bench.is_none() && !store.read(cx).loaded,
+            opened_before_settings: use_settings && !store.read(cx).loaded,
             opened_on_folder: false,
             dividers: Dividers::default(),
             title_layout: crate::explorer::TitleLayout::default(),
@@ -796,8 +823,7 @@ impl Workspace {
             start_clock: StartClock::for_window(started_at),
             status_said: status_read::StatusSaid::default(),
         };
-        let pane = this.make_pane(start_path, bench, started_at, window, cx);
-        this.tabs.push(Tab::new(pane));
+        first(&mut this, window, cx);
         if let Some(session) = restore {
             this.restore_session(&session, window, cx);
         }
@@ -815,6 +841,7 @@ impl Workspace {
         cx.defer_in(window, |this, _, cx| this.check_pinned_leaves(cx));
         // The first switch to another tab is a step back to this one.
         this.note_active(cx);
+        this.arrange_windows(window, cx);
         this
     }
 
@@ -883,16 +910,29 @@ impl Workspace {
             }
             explorer
         });
-        let events = cx.subscribe_in(&view, window, Self::on_explorer_event);
-        // Tab titles and the sidebar follow the current folder.
-        let observe = cx.observe(&view, |_, _, cx| cx.notify());
         Pane {
+            events: Self::pane_events(&view, window, cx),
             view,
             last: None,
             early: None,
             free: false,
-            _subscriptions: [events, observe],
         }
+    }
+
+    fn pane_events(
+        view: &Entity<Explorer>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> [Subscription; 2] {
+        [
+            cx.subscribe_in(view, window, Self::on_explorer_event),
+            cx.observe(view, |_, _, cx| cx.notify()),
+        ]
+    }
+
+    fn sidebar_tabs(cx: &App) -> bool {
+        SettingsStore::try_global(cx)
+            .is_none_or(|s| s.read(cx).settings.tab_layout == TabLayout::Vertical)
     }
 
     /// Tabs are on top (setting).
