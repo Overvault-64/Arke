@@ -1544,7 +1544,8 @@ pub(super) static ROWS: &[Row] = &[
         "update",
         "update.title",
         about::update,
-    ),
+    )
+    .when(|p| p.updates),
     Row::new(
         (P::About, G::AboutRows, 20),
         "whats-new",
@@ -1579,7 +1580,7 @@ pub(super) static ROWS: &[Row] = &[
         about::update_route,
     )
     // A package manager owns the update (and its route) when the exe lives in its folder.
-    .when(|_| crate::update::package_manager().is_none()),
+    .when(|p| p.updates && crate::update::package_manager().is_none()),
     Row::new(
         (P::About, G::AboutAdvanced, 20),
         "settings-file",

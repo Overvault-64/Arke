@@ -492,13 +492,14 @@ fn stop_handle(cx: &mut App) -> FocusHandle {
     cx.focus_handle().tab_index(0).tab_stop(true)
 }
 
-/// What a page draws from: the settings, the panel's state, the dropdowns' context and the
-/// window.
+/// What a page draws from: the settings, the panel's state, the dropdowns' context, the window
+/// and whether this build has a source of updates.
 pub(super) struct Page<'a> {
     pub(super) s: &'a Settings,
     pub(super) panel: &'a SettingsPanel,
     pub(super) ui: &'a Ui,
     pub(super) window: &'a Window,
+    pub(super) updates: bool,
 }
 
 /// The General page, where the settings' backup is: the "Import Arke settings" context menu
@@ -1498,6 +1499,7 @@ impl SettingsPanel {
             panel: self,
             ui: &ui,
             window,
+            updates: crate::update_quiet::host(cx).has_source(),
         };
         let selected = self.category.min(PAGES.len() - 1);
         let query = self.search.query(cx);

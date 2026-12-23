@@ -4,13 +4,14 @@
 
 //! Build info and Windows resources.
 //!
-//! - Version, channel, commit and update source come from env vars set by `cargo xtask build`;
-//!   unset means a dev build. `build_info.rs` reads them with `env!`.
+//! - Version, channel and commit come from env vars set by `cargo xtask build`; unset means a dev
+//!   build. `build_info.rs` reads them with `env!`.
 //!   - `ARKE_VERSION`: full version (`0.2.0`, `0.2.0-rc.1`, `0.2.0-nightly.20261110`), defaults to
 //!     the Cargo version
 //!   - `ARKE_CHANNEL`: `stable`, `rc`, `nightly`; defaults to `dev`
 //!   - `ARKE_COMMIT`: short commit hash; defaults to asking git
-//!   - `ARKE_RELEASES_REPO`: GitHub repo with releases (`owner/name`); empty disables update checks
+//!   - `ARKE_RELEASES_REPO`: always empty, whatever the environment says, which disables updates:
+//!     an upstream release would replace the fork's build
 //! - Icon and file version info (`arke.rc` template). The icon is generated from SVG by
 //!   `cargo run -p genicon`.
 
@@ -331,11 +332,10 @@ fn main() {
     });
     let channel = env_or("ARKE_CHANNEL", || "dev".into());
     let commit = env_or("ARKE_COMMIT", git_commit);
-    let repo = env_or("ARKE_RELEASES_REPO", String::new);
     println!("cargo:rustc-env=ARKE_VERSION={version}");
     println!("cargo:rustc-env=ARKE_CHANNEL={channel}");
     println!("cargo:rustc-env=ARKE_COMMIT={commit}");
-    println!("cargo:rustc-env=ARKE_RELEASES_REPO={repo}");
+    println!("cargo:rustc-env=ARKE_RELEASES_REPO=");
     // Rerun on a new commit so dev builds don't show a stale hash. A path that doesn't exist would
     // rerun the script on every build, so outside a checkout nothing is watched.
     if let Some(git) = git_dir(&manifest.join("../..")) {

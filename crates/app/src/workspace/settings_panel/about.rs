@@ -94,9 +94,19 @@ fn under_update(p: &Page<'_>) -> gpui::Pixels {
     }
 }
 
-/// "What's new in this version": a link under the update card, in its box.
+/// "What's new in this version": a link under the update card, in its box; without that card, the
+/// row that heads the box.
 pub(super) fn whats_new(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     let title = t!("whats_new.link");
+    let show = cx.listener(|_, _: &ClickEvent, _, cx| {
+        cx.emit(SettingsEvent::WhatsNew(
+            super::super::whats_new_page::Mode::Browse,
+        ));
+    });
+    if !p.updates {
+        let open = text_button("whats-new-show", t!("menu.open"), show);
+        return card(Icon::Bolt, title, None, open);
+    }
     let lit = super::search::note(&title, None);
     let line = div()
         .pl(under_update(p))
@@ -107,11 +117,7 @@ pub(super) fn whats_new(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyEle
             crate::components::Link::new("whats-new-show", title.into_owned())
                 .key_stop()
                 .text_size(theme::fs_13())
-                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
-                    cx.emit(SettingsEvent::WhatsNew(
-                        super::super::whats_new_page::Mode::Browse,
-                    ));
-                })),
+                .on_click(show),
         );
     super::search::light(line, lit)
 }

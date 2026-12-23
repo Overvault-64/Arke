@@ -821,6 +821,7 @@ fn about_has_whats_new_under_the_update_card(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    quiet_update::give_update_source(cx);
     cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(3000.)));
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
@@ -832,6 +833,33 @@ fn about_has_whats_new_under_the_update_card(cx: &mut TestAppContext) {
     let auto = cx.debug_bounds("whats-new-auto").expect("switch");
     assert!(link.origin.y > update.origin.y, "under the update card");
     assert!(auto.origin.y > link.origin.y, "then its switch");
+}
+
+/// A build with no source of updates shows no update card and no download route in Settings ›
+/// About: What's new heads its box, over its switch.
+#[gpui::test]
+fn about_has_no_updates_without_a_source(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(3000.)));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.about"));
+    cx.run_until_parked();
+
+    assert!(cx.debug_bounds("update").is_none(), "no update card");
+    screen::connect(cx);
+    let screen = screen::Screen::read(cx);
+    for title in [t!("update.title"), t!("update.route")] {
+        assert!(
+            !screen.nodes().any(|n| n.label() == title),
+            "{title} is not on the page"
+        );
+    }
+    let show = cx.debug_bounds("whats-new-show").expect("button");
+    let auto = cx.debug_bounds("whats-new-auto").expect("switch");
+    assert!(auto.origin.y > show.origin.y, "its switch is under it");
 }
 
 /// What `update_page::open_url` was asked to open (tests open no browser).
@@ -1068,6 +1096,7 @@ fn switching_the_channel_drops_the_old_answer(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    quiet_update::give_update_source(cx);
     cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(3000.)));
     change(cx, |st| st.update_channel_choice = Some(Channel::Stable));
     cx.dispatch_action(crate::workspace::OpenSettings);
@@ -1110,12 +1139,12 @@ fn switching_the_channel_drops_the_old_answer(cx: &mut TestAppContext) {
 
 /// A screen reader hears the update state (#322): the Updates card says it with its name, and
 /// the state line under it is a status that is read when it changes and that Tab reaches.
-/// (Test builds have no releases repo, so the line says there is nothing to check.)
 #[gpui::test]
 fn a_screen_reader_hears_the_update_state(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    quiet_update::give_update_source(cx);
     cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(3000.)));
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
@@ -1136,7 +1165,7 @@ fn a_screen_reader_hears_the_update_state(cx: &mut TestAppContext) {
     );
     let status = screen
         .with_role("Status")
-        .find(|n| n.label() == t!("update.no_source"))
+        .find(|n| n.label().starts_with(&up_to_date))
         .expect("the state line is a status");
     assert!(
         status.actions().contains(&"Focus"),

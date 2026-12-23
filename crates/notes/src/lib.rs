@@ -1251,11 +1251,12 @@ pub fn plain(text: &str) -> String {
     out.replace("**", "").replace('`', "")
 }
 
-/// `0.3.0`, `0.4.0-rc.1` -> `((0, 3, 0), stable?)`.
+/// `0.3.0`, `0.4.0-rc.1` -> `((0, 3, 0), stable?)`; build metadata (`+build.1`) is ignored.
 pub fn triple(version: &str) -> Option<((u64, u64, u64), bool)> {
-    let (base, pre) = match version.split_once('-') {
+    let release = version.split_once('+').map_or(version, |(r, _)| r);
+    let (base, pre) = match release.split_once('-') {
         Some((b, _)) => (b, true),
-        None => (version, false),
+        None => (release, false),
     };
     let mut parts = base.trim().split('.').map(|p| p.parse::<u64>().ok());
     let t = (parts.next()??, parts.next()??, parts.next()??);
@@ -1603,6 +1604,8 @@ mod tests {
     fn versions_compare_by_triple_and_prerelease() {
         assert_eq!(triple("0.3.0"), Some(((0, 3, 0), true)));
         assert_eq!(triple("0.4.0-rc.1"), Some(((0, 4, 0), false)));
+        assert_eq!(triple("0.4.0+build-x.1"), Some(((0, 4, 0), true)));
+        assert_eq!(triple("0.4.0-rc.1+build.1"), Some(((0, 4, 0), false)));
         assert_eq!(triple("0.4"), None);
         assert_eq!(triple("x.y.z"), None);
     }

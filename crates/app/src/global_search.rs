@@ -814,10 +814,10 @@ pub(crate) fn service_from_config() -> bool {
 /// 0.12.0: cloud placeholder folders are listed from the MFT.
 const MIN_SERVICE_VERSION: (u64, u64, u64) = (0, 12, 0);
 
-/// `major.minor.patch` of a version text (`0.12.0`, `0.12.0-rc.1`, `0.12.0-nightly.20261201`); the
+/// `major.minor.patch` of a version text (`0.12.0`, `0.12.0-rc.1`, `0.12.0+build.1`); the
 /// suffix is ignored: a pre-release of a version has what that version's changes brought.
 fn version_core(text: &str) -> Option<(u64, u64, u64)> {
-    let mut parts = text.trim().split('-').next()?.split('.');
+    let mut parts = text.trim().split(['-', '+']).next()?.split('.');
     let mut next = || parts.next()?.parse::<u64>().ok();
     Some((next()?, next()?, next()?))
 }
@@ -1443,6 +1443,7 @@ mod tests {
         assert!(service_adequate("0.12.1", "0.13.0", min));
         assert!(service_adequate("0.12.0-rc.1", "0.12.2", min));
         assert!(service_adequate("0.13.0-nightly.20261201", "0.12.2", min));
+        assert!(service_adequate("0.12.0+build.1", "0.12.2", min));
         assert!(service_adequate("0.11.2", "0.11.2", min), "same version");
         assert!(!service_adequate("0.11.2", "0.12.0", min));
         assert!(!service_adequate("0.9.10", "0.12.0", min));

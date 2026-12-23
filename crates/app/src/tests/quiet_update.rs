@@ -150,6 +150,12 @@ fn fake_host(cx: &mut VisualTestContext) -> Arc<FakeHost> {
     host
 }
 
+/// Gives the app a source of updates, which test builds don't have: without one, Settings has no
+/// update card.
+pub(super) fn give_update_source(cx: &mut VisualTestContext) {
+    fake_host(cx);
+}
+
 fn state(cx: &mut VisualTestContext) -> UpdateState {
     cx.update(|_, cx| UpdateState::get(cx))
 }
